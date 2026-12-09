@@ -1,0 +1,39 @@
+name: Remove all collab words
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Serialize dictionary edits with the collab import workflow on this branch.
+concurrency:
+  group: import-collab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  remove:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Remove all entries marked 【コラボ】
+        run: python3 scripts/remove_collab.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.cjs
+      - name: Commit dictionary changes
+        run: |
+          if git diff --quiet -- words.json; then
+            echo "No collab words to remove."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- words.json
+          git commit -m 'Remove all marked collab words'
+          git push

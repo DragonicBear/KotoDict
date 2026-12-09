@@ -1,0 +1,48 @@
+name: Import collab words
+run-name: Import collab words for ${{ inputs.collab }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      collab:
+        description: "Collab name (exact Japanese label from Gaccag)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-collab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref_type == 'branch'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Import and tag collab words
+        env:
+          COLLAB: ${{ inputs.collab }}
+        run: python3 scripts/import_collab.py -- "$COLLAB"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.cjs
+      - name: Commit dictionary changes
+        env:
+          COLLAB: ${{ inputs.collab }}
+        run: |
+          if git diff --quiet -- words.json; then
+            echo "Dictionary already up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- words.json
+          git commit -m "Import collab words for $COLLAB"
+          git push

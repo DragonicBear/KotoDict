@@ -4,9 +4,8 @@
 // scrape-themes.js) and assigns theme(s) to each entry.
 //
 // Rules:
-//  - Any surface form containing "【コラボ】" is assigned only to the
-//    "コラボ" theme (collab/event themes are not scraped at all — see
-//    scrape-themes.js / themes.json).
+//  - Keep named themes on imported 【コラボ】 rows. Use コラボ as a
+//    fallback for older entries without a named collaboration.
 //  - A words.json entry can bundle several orthographic variants of the same
 //    reading in one surface string, separated by "・" (e.g. "相槌・相鎚").
 //    Each variant is matched independently against (surface, reading) pairs
@@ -74,7 +73,8 @@ const out = words.map((entry) => {
 
   let themes;
   if (isCollab) {
-    themes = ['コラボ'];
+    const previous = entry[4] || [];
+    themes = previous.length ? [...new Set(previous)] : ['コラボ'];
     collabCount++;
   } else {
     themes = [...themesSet];

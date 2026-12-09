@@ -39,6 +39,15 @@ test('empty and literal searches include longer words containing any choice from
     }
 });
 
+test('paired double quotes match the whole normalized pattern', () => {
+    const run = pattern => search({words: ['さい', 'こうさい', 'さいしょう'], units: [], pattern}).results;
+    for (const pattern of ['"さい"', '  "SAI"  ', '“サイ”', '＂ｓａｉ＂', '"sa-"']) {
+        assert.deepEqual(run(pattern), ['さい']);
+    }
+    assert.deepEqual(run('sai'), ['さい', 'こうさい', 'さいしょう']);
+    for (const pattern of ['"shou"', '""', '"sai']) assert.deepEqual(run(pattern), []);
+});
+
 test('enough units fill every wildcard and each unit supplies only one choice', () => {
     assert.deepEqual(search({words: ['こうさい', 'こういさ', 'こうかい'], units: ['sai', 'sai'], pattern: 'kou--', roles: ['A', 'B']}).results, ['こうさい', 'こういさ']);
     assert.deepEqual(search({words: ['さい', 'さう', 'いう'], units: ['sai', 'u'], pattern: '--'}).results, ['さう', 'いう']);

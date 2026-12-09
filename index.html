@@ -222,7 +222,7 @@
             </div></details>
             <div class="sort-row"><label class="sort-label" for="sortSelect">Matches</label><select id="sortSelect" class="sort-select"><option value="combo-desc" selected>Combo (High→Low)</option><option value="combo-asc">Combo (Low→High)</option><option value="asc">Length (Low→High)</option><option value="desc">Length (High→Low)</option></select></div>
             <div class="text-filter-container"><label class="text-filter-label" for="textSearch">Pattern</label><input type="text" id="textSearch" class="text-filter-input" autocomplete="off" placeholder="Kana or romaji…" aria-describedby="patternHelp"></div>
-            <p class="section-help" id="patternHelp">Romaji works too: ka → か, shi → し. Use - for one unknown kana, e.g. ka--.</p>
+            <p class="section-help" id="patternHelp">Romaji works too: ka → か, shi → し. Use - for one unknown kana, e.g. ka--. Use double quotes to match a whole word, e.g. "sai".</p>
             <div class="pattern-save-row"><button type="button" class="mini-btn" id="savePattern" disabled>Save pattern</button><span id="patternHistoryStatus" class="section-help" role="status" hidden></span></div>
             <details class="pattern-history" id="patternHistory">
                 <summary class="section-heading"><span>Saved patterns</span><span id="patternHistoryCount">0</span></summary>
@@ -928,7 +928,11 @@ function ps(){
     updateDeckSaveStatus();
     const rc=document.getElementById('resultCount'),rl=document.getElementById('resultList');
     const so2=ss.value;const cf=Array.from(document.querySelectorAll('input[name="chars"]:checked')).map(c=>parseInt(c.value));
-    const tf=normalizeKanaInput(ts.value.trim(),true),rabv=rab.checked;
+    const pattern=normalizeKanaInput(ts.value.trim(),true);
+    const exact=pattern.length>=2 && ((pattern.startsWith('"') && pattern.endsWith('"')) ||
+        (pattern.startsWith('“') && pattern.endsWith('”')));
+    const tf=exact?pattern.slice(1,-1):pattern;
+    const rabv=rab.checked;
     const uabv=!!(uad&&uad.checked);
     const iv=pi.map(i=>normalizeKanaInput(i.value.trim())),hapf=iv.some(v=>v.length>0);
     const rfcBoxes=getAssignedBoxes();
@@ -937,7 +941,7 @@ function ps(){
     const hrf=rfc.length>0;let results=d;
     const deckSources=uabv?getDeckSources():[];
     const hasDeckPool=deckSources.length>0;
-    if(!hapf&&!hrf&&!hasDeckPool&&cf.length===0&&tf.length===0&&selectedThemes.size===0){rc.textContent=`Waiting for input... (${d.length} words)`;rl.innerHTML='';return;}
+    if(!hapf&&!hrf&&!hasDeckPool&&cf.length===0&&pattern.length===0&&selectedThemes.size===0){rc.textContent=`Waiting for input... (${d.length} words)`;rl.innerHTML='';return;}
     const countDeck=createUnitCounter(deckSources),countAssigned=createUnitCounter(rfcBoxes);
     if(selectedThemes.size>0){const selectedArr=[...selectedThemes];results=results.filter(w=>wordMatchesThemes(w.word,selectedArr));}
     if(cf.length>0){const fs=new Set(cf);results=results.filter(w=>fs.has(w.word.length));}
@@ -951,9 +955,9 @@ function ps(){
     }
 
     // Match pattern shape before checking which positions units can supply.
-    if(tf.length>0){
+    if(pattern.length>0){
         const hasWildcard=tf.includes('-');
-        if(!hasWildcard){results=results.filter(w=>w.word.includes(tf));}
+        if(!hasWildcard){results=results.filter(w=>exact?w.word===tf:w.word.includes(tf));}
         else{
             const pl=tf.length;
             const nonWC=[];

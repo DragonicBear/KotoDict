@@ -1,8 +1,5 @@
 name: Update characters
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/update-characters.yml']
   schedule:
     - cron: '0 1 * * 1'
   workflow_dispatch:

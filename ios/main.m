@@ -1,0 +1,78 @@
+// Minimal declarations for cross-compilation without an Apple SDK.
+typedef struct { double x,y,w,h; } Rect;
+@interface NSObject
++ (id)alloc;
+- (id)init;
+- (void)release;
+@end
+@interface UIResponder : NSObject @end
+@interface UIScreen : NSObject
++ (id)mainScreen;
+- (Rect)bounds;
+@end
+@interface NSBundle : NSObject
++ (id)mainBundle;
+- (id)URLForResource:(id)name withExtension:(id)ext;
+@end
+@interface NSURL : NSObject
+- (id)URLByDeletingLastPathComponent;
+@end
+@interface UIWindow : NSObject
+- (id)initWithFrame:(Rect)frame;
+- (void)setRootViewController:(id)controller;
+- (void)makeKeyAndVisible;
+@end
+@interface UIViewController : UIResponder
+- (void)setView:(id)view;
+@end
+@interface WKWebView : UIResponder
+- (id)initWithFrame:(Rect)frame configuration:(id)configuration;
+- (id)loadFileURL:(id)url allowingReadAccessToURL:(id)directory;
+@end
+#include "cache.h"
+@interface WKWebViewConfiguration : NSObject
+- (WKUserContentController *)userContentController;
+@end
+@interface KotoDelegate : UIResponder
+@property(nonatomic,retain) UIWindow *window;
+@end
+@implementation KotoDelegate
+- (void)userContentController:(id)controller didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id, id))reply {
+    id file = [[message name] isEqualToString:@"words"] ? @"Library/KotoWords.json" : @"Library/KotoCharacters.json";
+    id path = [NSHomeDirectory() stringByAppendingPathComponent:file];
+    NSString *text = [message body];
+    if ([text isEqualToString:@""]) {
+        reply([NSString stringWithContentsOfFile:path encoding:4 error:0] ?: @"", (id)0);
+    } else if ([text writeToFile:path atomically:1 encoding:4 error:0]) {
+        reply(@"saved", (id)0);
+    } else {
+        reply((id)0, @"Could not save dictionary");
+    }
+}
+- (_Bool)application:(id)application didFinishLaunchingWithOptions:(id)options {
+    Rect frame = [[UIScreen mainScreen] bounds];
+    UIWindow *window = [[UIWindow alloc] initWithFrame:frame];
+    self.window = window;
+    UIViewController *controller = [[UIViewController alloc] init];
+    id config = [[WKWebViewConfiguration alloc] init];
+    WKUserContentController *scripts = [config userContentController];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"words"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"characters"];
+    WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
+    [controller setView:web];
+    [window setRootViewController:controller];
+    [window makeKeyAndVisible];
+    NSURL *url = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
+    [web loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
+    [config release];
+    [web release];
+    [controller release];
+    [window release];
+    return 1;
+}
+@end
+extern int UIApplicationMain(int, char **, id, id);
+int main(int argc, char **argv) {
+    @autoreleasepool { return UIApplicationMain(argc, argv, (id)0, @"KotoDelegate"); }
+}

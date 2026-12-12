@@ -1,0 +1,70 @@
+"""Run with Python, Pillow, ziglang 0.13, Noto CJK and ld64.lld 19."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib, os, plistlib, shutil, subprocess, sys, zipfile
+from PIL import Image, ImageDraw, ImageFont
+
+root = Path(__file__).resolve().parents[1]
+tmp = TemporaryDirectory()
+work = Path(tmp.name)
+app = work/'Payload/KotoDict.app'
+app.mkdir(parents=True)
+# Link only the system APIs used by main.m. All implementations come from iOS.
+libs = {
+    '/usr/lib/libSystem.B.dylib': ('dyld_stub_binder', ''),
+    '/usr/lib/libobjc.A.dylib': ('__objc_empty_cache _objc_alloc _objc_alloc_init _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_msgSend _objc_release _objc_setProperty_nonatomic', ''),
+    'CoreFoundation': ('___CFConstantStringClassReference', ''),
+    'Foundation': ('_NSHomeDirectory', 'NSObject NSBundle NSString'),
+    'UIKit': ('_UIApplicationMain', 'UIResponder UIScreen UIViewController UIWindow'),
+    'WebKit': ('', 'WKWebView WKWebViewConfiguration WKContentWorld')
+}
+stubs = []
+for name, (symbols, classes) in libs.items():
+    path = name if name.startswith('/') else f'/System/Library/Frameworks/{name}.framework/{name}'
+    stub = work / (Path(name).stem+'.tbd')
+    data = f"""--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-ios ]
+install-name: {path}
+exports:
+  - targets: [ arm64-ios ]
+"""
+    for key, names in [('symbols',symbols),('objc-classes',classes)]:
+        if names:
+            data += f"    {key}: [ {', '.join(names.split())} ]\n"
+    stub.write_text(data+'...\n')
+    stubs.append(stub)
+subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0','-O2','-fblocks','-c',root/'ios/main.m','-o',work/'main.o'],check=True)
+subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
+info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
+    CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
+    CFBundleShortVersionString='1.1.0',CFBundleVersion='2',MinimumOSVersion='15.0',
+    CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
+    UILaunchScreen={},UIRequiresFullScreen=True,CFBundleIconFiles=['Icon60','Icon76','Icon83'])
+(app/'Info.plist').write_bytes(plistlib.dumps(info))
+icon = Image.new('RGB',(512,512),'#ffdf72')
+font = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',400)
+ImageDraw.Draw(icon).text((256,234),'こ',font=font,anchor='mm',fill='#54401a')
+for name,size in [('Icon60@2x',120),('Icon60@3x',180),('Icon76@2x',152),('Icon83@2x',167)]:
+    icon.resize((size,size),Image.Resampling.LANCZOS).save(app/(name+'.png'))
+shutil.copytree(root/'vendor',app/'vendor')
+shutil.copy(root/'ui.css',app)
+shutil.copy(root/'pattern-history.js',app)
+shutil.copy(root/'ios/sync.js',app)
+html = (root/'index.html').read_text().replace('</head>','<style>#app {padding-top:calc(12px + env(safe-area-inset-top))}</style></head>')
+# Classic scripts work under file:// without enabling cross-origin file access.
+for key,request in [('words',"fetch('https://raw.githubusercontent.com/DragonicBear/KotoDict/refs/heads/main/words.json')"),('characters',"fetch('characters.json',{cache:'no-cache'})")]:
+    expr = request+".then(r=>{if(!r.ok)throw Error('e');return r.json();})"
+    assert html.count(expr)==1
+    html = html.replace(expr,f'KotoSync.load("{key}")' )
+    html = html.replace('</head>',f'<script src="{key}.js"></script></head>')
+    data = (root/(key+'.json')).read_bytes()
+    sha = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+    (app/(key+'.js')).write_bytes(f'window.sha_{key}="{sha}";window.koto_{key}='.encode()+data+b';')
+assert 'fetch(' not in html
+html = html.replace('</head>', '<script src="sync.js"></script></head>')
+(app/'index.html').write_text(html)
+with zipfile.ZipFile('KotoDict.ipa','w',zipfile.ZIP_DEFLATED) as archive:
+    for file in app.rglob('*'):
+        if file.is_file():
+            archive.write(file,file.relative_to(work))

@@ -1,0 +1,58 @@
+"""Run from an extracted KotoDict.app with Playwright and Chromium."""
+from pathlib import Path
+import hashlib, json
+from playwright.sync_api import sync_playwright
+
+files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words']}
+saved = {}
+errors = []
+requests = []
+def handle(route):
+    url = route.request.url
+    if url.startswith('https://app.test/'):
+        return route.fulfill(path=Path(url.split('test/')[1]))
+    requests.append(url)
+    if 'api.github.com' in url:
+        tree = []
+        for k,body in files.items():
+            data = body.encode()
+            sha = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+            tree.append(dict(path=k+'.json',sha=sha,size=len(data)))
+        return route.fulfill(json=dict(tree=tree))
+    for k,body in files.items():
+        if k+'.json?' in url:
+            return route.fulfill(body=body)
+    route.abort()
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path='/usr/bin/chromium')
+    context = browser.new_context(offline=True)
+    page = context.new_page()
+    page.on('pageerror', lambda error: errors.append(error))
+    page.route('**/*',handle)
+    page.expose_function('cache',lambda k,v: saved.update({k:v}) if v else saved.get(k,''))
+    page.add_init_script("""window.webkit={messageHandlers:Object.fromEntries(['words','characters']
+        .map(k=>[k,{postMessage:v=>cache(k,v)}]))}""")
+    page.goto('https://app.test/index.html')
+    page.wait_for_selector('#mainContent')
+    assert not requests
+    context.set_offline(False)
+    page.wait_for_function("!KotoSync || document.querySelector('.app-header').nextElementSibling.hidden===false")
+    for _ in range(100):
+        if len(saved)==2: break
+        page.wait_for_timeout(100)
+    assert all(saved[k][41:]==v for k,v in files.items())
+    context.set_offline(True)
+    page.reload()
+    page.wait_for_selector('#mainContent')
+    before = saved.copy()
+    files['characters']='[{}]'
+    files['words']='broken'
+    requests.clear()
+    context.set_offline(False)
+    for _ in range(100):
+        if len(requests)>=3: break
+        page.wait_for_timeout(100)
+    page.wait_for_timeout(500)
+    assert len(requests)==3 and saved==before and not errors, (requests,errors)
+    print('Offline startup, reconnect, full data sync, offline reload and invalid update checks passed')

@@ -89,11 +89,30 @@ def ex_skills(html):
         raise ValueError('EX count mismatch')
     return result
 
+def deck_skills(html):
+    def lines(name,body):
+        return [plain(line) for line in re.findall(
+            r"""class=["']"""+name+r"""["'][^>]*>(.*?)</div>""",body,re.S)]
+    leader=' '.join(lines('leader-effect-line',html))
+    charges=[]
+    traits=[]
+    for card in html.split('class="skill-card ')[1:]:
+        if card.startswith('card-charge"'):
+            header=lines('ex-header-line',card)
+            charges.append(' '.join(header+lines('skill-effect-line',card)))
+        elif card.startswith('card-trait '):
+            traits.extend(lines('skill-effect-line',card))
+    return dict(leader=leader,charge=charges,traits=traits)
+
+def combo(tags):
+    values=[int(tag[4:]) for tag in tags if re.fullmatch(r'コンボ＋\d+',tag)]
+    return max(values,default=None if 'コンボ＋' in tags else 0)
+
 def fetch(uid):
     time.sleep(1)
     try:
         page=read(SITE+'character/'+uid+'/')
-        return uid,{**details(page),'ex':ex_skills(page)}
+        return uid,{**details(page),**deck_skills(page),'ex':ex_skills(page)}
     except Exception as error:
         print(uid,str(error)[:100])
         return uid,None
@@ -106,10 +125,13 @@ def main():
     units={}
     for item,basic in zip(data,clean_units(data)):
         uid=str(int(item['id']))
-        units[uid]={**cache.get(uid,{}),**basic,'id':uid,**{k:item.get(k) for k in
+        units[uid]={**cache.get(uid,{}),**basic,'id':uid,
+            'passiveCombo':sum(combo(item.get(key) or []) or 0 for key in ('trait1_jp','trait2_jp')),
+            'blessingCombo':combo(item.get('blessing_jp') or []),**{k:item.get(k) for k in
             ['rar_d','thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
-    missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u]
+    missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u or 'charge' not in u]
     missing.sort(key=lambda uid: {'grand':0,'dream':0,'miracle':1,'legend':2,'special':3}.get(units[uid]['rar_d'],4))
+    if not missing: publish(list(units.values()))
     # Revisit a bounded batch of older cards on each update.
     stale=sorted((k for k,u in units.items() if k not in missing and time.time()-u.get('checked',0)>30*86400),
                  key=lambda k:units[k].get('checked',0))

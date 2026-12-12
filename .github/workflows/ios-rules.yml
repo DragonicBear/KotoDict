@@ -23,3 +23,11 @@ jobs:
           links('https://faq.kotodaman.jp/?site_domain=default')
           links('https://faq.kotodaman.jp/category/search?keyword=シールド&site_domain=default'.replace('シールド','%E3%82%B7%E3%83%BC%E3%83%AB%E3%83%89'))
           PY
+          for url in ['https://gamewith.jp/kotodaman/','https://kotodaman.game-info.wiki/','https://www.kotodaman-db.com/','https://kotodaman.jp/howto/','https://kotodaman.jp/guide/','https://kotodaman.gamerch.com/','https://kotodaman.jp/sitemap.xml','https://kotodaman.wiki.fc2.com/','https://kotodaman.fandom.com/wiki/Gimmicks']:
+              try:
+                  data=read(url)
+                  print(url,len(data),re.findall('<title>(.*?)</title>',data)[:1])
+                  print([s[:130] for s in re.findall(r'.{0,80}(?:ギミック|初心者|遊び方|ブレイカー|ウォールブロック|gimmick).{0,60}',data)][:8])
+                  if 'gamewith' in url: print(re.findall('href="([^"]*kotodaman/[^"]*)"',data)[:15])
+              except Exception as e:print(url,e)
+          PY

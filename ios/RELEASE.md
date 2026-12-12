@@ -1,10 +1,8 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later.
 
-- **Battle** ranks moves for up to four hand units. Tap words to see the tiles involved. Save quest setups, mark teammate placements, and choose a weakness or required gimmick abilities.
-- **Units** includes 1,079 Kotodaman DB characters, with activation conditions for 1,047. Search for a unit, review its Japanese skill text, select available kana, mark your collection, or compare replacements. Profiles and solver rules work offline. Portraits load online.
-- **More** offers English and Japanese controls, automatic appearance, haptics, and data sync status.
-- Import a screenshot from Photos or paste a copied image. Align the seven cells and review the OCR result. Japanese recognition needs iOS 16 or later.
+- **Deck** now has its own tab. Choose **Fire · Copy**, **Water · Change** or **Freezing** and tap **Load** to try a 12-unit starter.
+- Save and switch between named decks, change the leader, and update or delete your saved copies. Deck changes leave your quest settings and board in place.
+- **EX skills** groups the deck’s skills by type. Tap a group for each contributing character, target priority and effect. Counts represent copies in the roster. In-game effects may have separate activation rules.
+- **Units** has an EX filter. English gimmick names now use title case throughout the app.
 
-The solver estimates activations using listed conditions and dictionary matches. Check bonus combos, unlocks and transformations in game. Unverified conditions do not contribute to rankings. Import images inside the app. There is no system share extension.
-
-Browser checks used simulated native services. LiveContainer, on-device OCR and haptics still need device testing.
+Data comes from Kotodaman DB. EX skills are separate from EX blessings and Charge skills. This unsigned build was tested in browser previews. LiveContainer device testing remains pending.

@@ -7,7 +7,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     const saved=key=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
     const state=Object.assign({
         board:Array(7).fill(''),tiles:Array(7).fill(''),played:[],hand:Array(4).fill(''),
-        rank:'overall',weakness:'',owned:[],presets:[],squad:[],lang:'en',auto:false,haptic:true,disabled:{},blessed:[]
+        rank:'overall',weakness:'',owned:[],presets:[],squad:[],decks:[],activeDeck:-1,lang:'en',auto:false,haptic:true,disabled:{},blessed:[]
     },saved('kd-battle-1')||{});
     const save=()=>{
         try { localStorage.setItem('kd-battle-1',JSON.stringify(state)); }
@@ -28,11 +28,11 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     const available=u=>[...u.hiragana].filter(c=>!state.disabled[u.id]?.includes(c)).join('');
     const roster=()=>state.squad.map(id=>byId.get(id)).filter(Boolean).map(u=>({...u,hiragana:available(u)}));
     const gimmicks={};
-    for(const u of units) for(const [i,g] of u.gimmick_en.entries()) gimmicks[g]=jp?u.gimmick_jp[i]||g:g.replace(/_/g,' ');
+    for(const u of units) for(const [i,g] of u.gimmick_en.entries()) gimmicks[g]=jp?u.gimmick_jp[i]||DeckTools.title(g):DeckTools.title(g);
     const types=Object.keys(gimmicks).sort().reduce((o,g)=>({...o,[g]:gimmicks[g]}),{});
     const go=(id,fn)=>{$('#'+id).onclick=fn};
     let current='solver',target=-1,revision=0,similar=null;
-    const pages={solver:t('Solver','検索'),battle:t('Battle','バトル'),units:t('Units','図鑑'),more:t('More','設定')};
+    const pages={solver:t('Solver','検索'),battle:t('Battle','バトル'),deck:t('Deck','デッキ'),units:t('Units','図鑑'),more:t('More','設定')};
     root.innerHTML='<nav>'+Object.entries(pages).map(([id,label])=>`<button data-page="${id}">${label}</button>`).join('')+
         '</nav><p id="storage" hidden>Storage unavailable · 保存できません</p><div id="content"></div>';
     const content=$('#content');
@@ -42,6 +42,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         document.body.classList.toggle('alt-page',name!=='solver');
         content.replaceChildren();
         if(name==='battle') battle();
+        if(name==='deck') deckPage();
         if(name==='units') library();
         if(name==='more') more();
         window.scrollTo(0,0);
@@ -103,7 +104,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             $('#quests').innerHTML=state.presets.map((q,i)=>`<div class="row"><button class="grow" data-preset="${i}">${esc(q.name)}</button><button data-remove="${i}">${t('Delete','削除')}</button></div>`).join('');
             all('[data-preset]').forEach(b=>b.onclick=()=>{
                 const {name,...snapshot}=state.presets[b.dataset.preset];
-                Object.assign(state,JSON.parse(JSON.stringify(snapshot)));save();battle();
+                Object.assign(state,JSON.parse(JSON.stringify(snapshot)));state.activeDeck=-1;save();battle();
             });
             all('[data-remove]').forEach(b=>b.onclick=()=>{state.presets.splice(+b.dataset.remove,1);save();quests()});
         }
@@ -168,28 +169,114 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         });
     }
 
-    function library(){
-        const choosing=target>=0;
-        const title=choosing?t('Pick for ','選択 ')+ 'ABCD'[target]:t('Encyclopedia','キャラ図鑑');
-        const selected=byId.get(state.hand[target]);
-        const choices=state.squad.length&&choosing?'squad':'all';
+    function deckPage(){
+        const team=roster();
+        const active=state.decks[state.activeDeck];
+        const summary=DeckTools.exSummary(team);
+        const samples=DeckTools.starters.map((u,i)=>option('starter'+i,jp?u.ja:u.name)).join('');
+        const dirty=JSON.stringify(state.squad)!==JSON.stringify(active?.ids||[]);
         content.innerHTML=`<section class="panel">
-        <div class="row spread"><h2>${title}</h2>${choosing?`<button id="back">${t('Back','戻る')}</button>`:`<small>${units.length} ${t('units','体')}</small>`}</div>
-        ${selected?`<div class="row spread">${esc(selected.name)}<button id="drop">${t('Remove','外す')}</button></div>`:''}
-        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, romaji, kana or skill','名前・読み・文字・すごわざ')}">
-        <div class="row"><select id="scope" class="grow" aria-label="Collection">${options({all:t('All units','すべて'),owned:t('Owned','所持'),squad:t('Battle deck','デッキ')},choices)}</select>
-        <select id="trait" class="grow" aria-label="Ability">${options({'':t('Any ability','全特性'),...types})}</select></div>
-        <div class="row"><select id="element" class="grow" aria-label="Element">${option('',t('Element','属性'))+[...new Set(units.map(u=>u.attribute).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select>
-        <select id="race" class="grow" aria-label="Species">${option('',t('Race','種族'))+[...new Set(units.map(u=>u.race).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select></div>
-        <details id="analysis"><summary id="deckSummary"></summary><div id="report"></div></details>
-        <div id="alike"></div><small id="matchCount"></small></section>
-        <div id="catalog" class="cards"></div><button class="wide" id="next">${t('Show more','もっと見る')}</button>
-        <p class="hint">Kotodaman DB · ${t('Images load online. Verify unlocks in game.','画像はオンライン時のみ。解放状況はゲームでご確認ください。')}</p>`;
-        if(choosing) go('back',()=>page('battle'));
-        if(selected) go('drop',()=>{state.hand[target]='';save();page('battle')});
+          <div class="row spread"><h2>${t('Deck presets','デッキプリセット')}</h2><button id="newDeck">${t('New','新規')}</button></div>
+          <div class="row"><select aria-label="Deck preset" class="grow" id="selectDeck">${option('',t('Choose preset','デッキ選択'))}<optgroup label="${t('Starter decks','サンプル')}">${samples}</optgroup><optgroup label="${t('Saved decks','保存済み')}">${state.decks.map((x,i)=>option(i,x.name,state.activeDeck)).join('')}</optgroup></select>
+          <button id="loadPreset">${t('Load','読込')}</button><button id="removePreset">${t('Delete','削除')}</button></div>
+          <input id="presetTitle" maxlength="48" aria-label="Deck name" placeholder="${t('Deck name','デッキ名')}" value="${esc(active?.name||'')}">
+          <div class="row"><button id="savePreset" class="cta grow">${t('Save as new','新規保存')}</button><button class="grow" id="updatePreset" ${active?'':'disabled'}>${t('Update active','上書き')}</button></div>
+          <p id="deckNotice" class="hint" role="status"></p>
+          <div id="decision"></div>
+        </section>`;
+        content.insertAdjacentHTML('beforeend',`
+        <section class="panel">
+          <div class="row spread"><h2>${t('Roster','編成')} · ${team.length}/12</h2><button class="cta" id="addUnits" ${state.squad.length>=12?'disabled':''}>${t('+ Add units','＋ 追加')}</button></div>
+          ${summary.total?`<button class="wide ex-jump" id="jumpEX">EX · ${[...summary.groups].map(([key,items])=>esc(DeckTools.exName(key,jp))+' × '+items.length).join(' · ')} ↓</button>`:''}
+          ${team.length?`<p class="hint">${t('Tap a unit to change the leader or remove it.','キャラをタップしてリーダー変更・除外。')}</p>`:''}
+          <div class="deck-grid-ios">${team.map((u,i)=>`<button class="deck-piece" data-member="${i}" aria-pressed="false">
+          <small>${i===0?t('Leader','リーダー'):String(i+1).padStart(2,'0')}${u.ex?.length?' · EX':''}</small><strong>${esc(u.name)}</strong>
+          <span>${esc(u.hiragana)}</span></button>`).join('')}</div>
+          <div id="memberControls"></div>
+          ${team.length?'':`<p class="hint">${t('Add characters from Units to build a deck. The first character is your leader.','図鑑から追加。最初のキャラがリーダーになります。')}</p>`}
+        </section>
+        <section class="panel" id="deckEX">${exPanel(team)}</section>
+        <details class="panel" id="analysis"><summary>${t('Deck analysis','デッキ分析')}</summary><div id="report"></div></details>`);
+        if(summary.total)go('jumpEX',()=>{
+            const section=$('#deckEX');
+            section.querySelector('details').open=true;
+            section.scrollIntoView({block:'start'});
+        });
+        const notice=$('#deckNotice'),select=$('#selectDeck'),title=$('#presetTitle');
+        notice.textContent=(active?active.name:t('New deck','新規デッキ'))+(dirty?t(' · Unsaved changes',' · 未保存'):'');
+        select.onchange=()=>{
+            $('#loadPreset').disabled=select.value==='';
+            $('#removePreset').disabled=select.value===''||select.value.startsWith('starter');
+            $('#decision').replaceChildren();
+        };
+        select.onchange();
+        function ask(question,action){
+            const box=$('#decision');
+            box.innerHTML=`<p>${esc(question)}</p><div class="row"><button id="accept" class="cta">${t('Confirm','決定')}</button><button id="cancel">${t('Cancel','キャンセル')}</button></div>`;
+            go('accept',action);
+            go('cancel',()=>box.replaceChildren());
+        }
+        function load(i,starter){
+            const preset=starter||state.decks[i];
+            if(preset?.ids.some(id=>!byId.has(id))){
+                notice.textContent=t('Some units are missing. Check for data updates.','不足キャラがあります。データを更新してください。');return;
+            }
+            const apply=()=>{
+                state.activeDeck=i;
+                state.squad=preset?preset.ids.slice():[];
+                save();deckPage();
+                if(starter) {
+                    $('#presetTitle').value=jp?starter.ja:starter.name;
+                    $('#deckNotice').textContent=t('Starter deck loaded. Save a copy to keep edits.','サンプルを読み込みました。新規保存でコピーします。');
+                }
+            };
+            if(dirty)ask(t('Discard unsaved roster changes?','未保存の編成変更を破棄しますか？'),apply);
+            else apply();
+        }
+        go('newDeck',()=>load(-1));
+        go('loadPreset',()=>{
+            if(select.value.startsWith('starter'))load(-1,DeckTools.starters[Number(select.value.slice(7))]);
+            else load(Number(select.value));
+        });
+        go('removePreset',()=>{
+            const i=Number(select.value);
+            ask(t('Delete preset ','プリセットを削除 ')+state.decks[i].name+'?',()=>{
+                state.decks.splice(i,1);
+                if(i===state.activeDeck)state.activeDeck=-1;
+                else if(i<state.activeDeck)state.activeDeck--;
+                save();deckPage();
+            });
+        });
+        function storeDeck(replace){
+            const next=DeckTools.savePreset(state.decks,title.value,state.squad,replace);
+            if(!next){
+                notice.textContent=state.squad.length?t('Enter a unique deck name.','別のデッキ名を入力してください。'):t('Add a unit first.','キャラを追加してください。');
+                return;
+            }
+            state.decks=next;
+            state.activeDeck=replace<0?next.length-1:replace;
+            save();deckPage();
+            $('#deckNotice').textContent=t('Saved · ','保存済み · ')+next[state.activeDeck].name;
+        }
+        go('savePreset',()=>storeDeck(-1));
+        go('updatePreset',()=>storeDeck(state.activeDeck));
+        go('addUnits',()=>{target=-1;similar=null;page('units')});
+        all('[data-member]').forEach(b=>b.onclick=()=>{
+            const i=Number(b.dataset.member),u=team[i];
+            const box=$('#memberControls'),open=b.getAttribute('aria-pressed')!=='true';
+            all('[data-member]').forEach(x=>x.setAttribute('aria-pressed',open&&x===b));
+            if(!open){box.replaceChildren();return}
+            box.innerHTML=`<h3>${esc(u.name)}</h3><p>${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
+             <div class="row"><button id="promote" ${i?'':'disabled'}>${t('Set leader','リーダーにする')}</button>
+             <button id="dropMember">${t('Remove','外す')}</button></div>`;
+            box.scrollIntoView({block:'nearest'});
+            const remove=()=>{state.squad=state.squad.filter(id=>id!==u.id)};
+            go('promote',()=>{remove();state.squad.unshift(u.id);save();deckPage()});
+            go('dropMember',()=>{remove();save();deckPage()});
+        });
         function report(){
             const team=roster();
-            $('#deckSummary').textContent=t('Battle deck','デッキ')+' · '+team.length+'/12';
+
             const {letters:ls,traits}=BattleEngine.coverage(team.map(u=>({...u,
                 hiragana:[...u.hiragana].filter(c=>BattleEngine.allowed(u,c,'')).join('')})));
             const repeats=[...ls].filter(c=>team.filter(u=>u.hiragana.includes(c)).length>1);
@@ -197,7 +284,8 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             const score=puzzles.length?Math.round(100*puzzles.filter(p=>ls.has(p.char)).length/puzzles.length):null;
             const gaps=[...new Set(puzzles.map(p=>p.char).filter(c=>!ls.has(c)))];
             $('#report').innerHTML=`<p class="report">${ls.size} ${t('distinct kana','文字')} · ${traits.size} ${t('abilities','特性')}</p>
-            <p>${t('Abilities','特性')} · ${esc([...traits].map(x=>types[x]).join(' / ')||'—')}</p>
+            <h3>${t('Gimmick coverage','ギミック対応')}</h3>
+            <div class="row">${[...traits].sort().map(x=>`<span class="guard-count">${esc(types[x])} × ${team.filter(u=>u.gimmick_en.includes(x)).length}</span>`).join('')||'—'}</div>
             <p>${t('Repeated' ,'重複')} · ${esc(repeats.join(' ')||'—')}</p>
             <p>${t('Coverage of top single-tile options on this board','現在の盤面・1マス候補のカバー率')} · ${score===null?'—':score+'%'}</p>
             <p>${t('Missing','不足')} · ${esc(gaps.join(' ')||'—')}</p>
@@ -211,12 +299,53 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 refresh();$('#exportDeck').textContent=t('Sent','転送済み');
             });
         }
+
+        report();
+    }
+    function exPanel(team){
+        const {total,providers,groups,unknown}=DeckTools.exSummary(team);
+        return `<div class="row spread"><h2>${t('EX skills','EXスキル')} · ${total}</h2><small>${providers} / ${team.length} ${t('units','体')}</small></div>
+        ${[...groups].map(([type,list])=>`<details class="ex-type">
+          <summary>${esc(DeckTools.exName(type,jp))} × ${list.length}</summary>
+          ${list.map(({unit,skill})=>`<div class="rule"><b>${esc(unit.name)} · ${esc(skill.name)}</b>
+          <small>${esc(skill.priority)}</small>
+          ${[skill.effect,...skill.details].filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')}</div>`).join('')}
+        </details>`).join('')}
+        <p class="hint">${total?t('Tap a skill to see who provides it and how it works. Counts show the number of copies in this deck.','タップで所持キャラと効果を確認できます。所持数は効果の重複を示しません。'):t('No EX skills listed for this selection.','選択中のEXスキルはありません。')}</p>
+        ${unknown.length?`<small>${t('Unverified','未確認')} · ${esc(unknown.join('、'))}</small>`:''}`;
+    }
+
+    function library(){
+        const choosing=target>=0;
+        const title=choosing?t('Pick for ','選択 ')+ 'ABCD'[target]:t('Encyclopedia','キャラ図鑑');
+        const selected=byId.get(state.hand[target]);
+        const choices=state.squad.length&&choosing?'squad':'all';
+        content.innerHTML=`<section class="panel">
+        <div class="row spread"><h2>${title}</h2>${choosing?`<button id="back">${t('Back','戻る')}</button>`:`<small>${units.length} ${t('units','体')}</small>`}</div>
+        ${selected?`<div class="row spread">${esc(selected.name)}<button id="drop">${t('Remove','外す')}</button></div>`:''}
+        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, romaji, kana or skill','名前・読み・文字・すごわざ')}">
+        <div class="row"><select id="scope" class="grow" aria-label="Collection">${options({all:t('All units','すべて'),owned:t('Owned','所持'),squad:t('Battle deck','デッキ')},choices)}</select>
+        <select id="trait" class="grow" aria-label="Ability">${options({'':t('Any ability','全特性'),...types})}</select></div>
+        <div class="row"><select id="element" class="grow" aria-label="Element">${option('',t('Element','属性'))+[...new Set(units.map(u=>u.attribute).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select>
+        <select id="race" class="grow" aria-label="Species">${option('',t('Race','種族'))+[...new Set(units.map(u=>u.race).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select></div>
+        <label class="row"><input id="onlyEX" type="checkbox">${t('Has EX skills','EXスキル持ち')}</label>
+        <button id="viewDeck" class="wide"></button>
+        <div id="alike"></div><small id="matchCount"></small></section>
+        <div id="catalog" class="cards"></div><button class="wide" id="next">${t('Show more','もっと見る')}</button>
+        <p class="hint">Kotodaman DB · ${t('Images load online. Verify unlocks in game.','画像はオンライン時のみ。解放状況はゲームでご確認ください。')}</p>`;
+        if(choosing) go('back',()=>page('battle'));
+        if(selected) go('drop',()=>{state.hand[target]='';save();page('battle')});
+        function report(){
+            $('#viewDeck').textContent=t('View deck','デッキを見る')+' · '+state.squad.length+'/12 →';
+        }
+        go('viewDeck',()=>{target=-1;similar=null;page('deck')});
         let limit=16;
         function render(){
             const q=$('#unitQuery').value.trim(),reading=kana(q);
             const scope=$('#scope').value,trait=$('#trait').value;
             const el=$('#element').value,race=$('#race').value;
             const matches=units.filter(u=>{
+                if($('#onlyEX').checked&&!u.ex?.length)return false;
                 if(scope==='owned'&&!state.owned.includes(u.id)||scope==='squad'&&!state.squad.includes(u.id))return false;
                 if(!BattleEngine.guards(u,trait)||el&&u.attribute!==el||race&&u.race!==race||similar===u)return false;
                 return !q||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading)||u.skill?.includes(q)||u.conditions?.some(s=>s.includes(q));
@@ -243,7 +372,8 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 ${portrait&&navigator.onLine?`<img class="portrait" alt="" referrerpolicy="no-referrer" src="${esc(u.thumb_url)}">`:''}
                 <div class="grow">${esc(u.name)}<small>${esc(u.attribute)} ${esc(u.race)}　${esc(u.hiragana)}</small></div></summary>
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
-                <p class="tags">${esc(u.gimmick_jp.join(' · '))}</p>
+                <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
+                ${u.ex?.length?'<h3>'+t('EX skills','EXスキル')+'</h3>'+u.ex.map(x=>`<p class="rule"><b>${esc(DeckTools.exName(x.kind,jp))} · ${esc(x.name)}</b> ${esc(x.priority)}<br>${esc([x.effect,...x.details].filter(Boolean).join(' '))}</p>`).join(''):''}
                 <h3>すごわざ · ${esc(u.skill||'—')}</h3>
                 <p class="rule">${esc(skills(u))}</p>
                 ${u.conditions?.some(c=>c.includes('※祝福'))?`<label class="row"><input type="checkbox" class="blessed" ${state.blessed.includes(u.id)?'checked':''}>${t('Blessing trigger unlocked','祝福条件を解放済み')}</label>`:''}
@@ -259,6 +389,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 <button class="own" aria-pressed="${owned}">${owned?'✓ ':'＋ '}${t('Owned','所持')}</button>
                 <button class="team" aria-pressed="${member}" ${tooMany?'disabled':''}>${member?'✓ ':'＋ '}${t('Deck','デッキ')}</button></div>`;
                 const img=card.querySelector('img');
+                if(u.ex?.length)card.querySelector('summary small').append(' · EX');
                 if(img){
                     const avatar=card.querySelector('.letter-avatar');
                     img.hidden=true;
@@ -292,7 +423,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 cards.append(card);
             }
         }
-        for(const el of all('#unitQuery,#trait,#scope,#element,#race')) el.oninput=()=>{limit=16;render()};
+        for(const el of all('#unitQuery,#trait,#scope,#element,#race,#onlyEX')) el.oninput=()=>{limit=16;render()};
         go('next',()=>{limit+=16;render()});
         report();render();
     }

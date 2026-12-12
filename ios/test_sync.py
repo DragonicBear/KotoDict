@@ -4,7 +4,10 @@ import hashlib, json
 from playwright.sync_api import sync_playwright
 
 files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words','catalog']}
-saved = {}
+legacy=json.loads(files['catalog'])
+for unit in legacy:
+    unit.pop('ex',None)
+saved = {'catalog':'0'*40+'\n'+json.dumps(legacy,ensure_ascii=False)}
 errors = []
 requests = []
 def handle(route):
@@ -36,10 +39,11 @@ with sync_playwright() as p:
     page.goto('https://app.test/index.html')
     page.wait_for_selector('#mainContent')
     assert not requests
+    assert page.evaluate("KotoCatalog.some(u=>u.ex?.length)")
     context.set_offline(False)
     page.wait_for_function("!KotoSync || document.querySelector('.app-header').nextElementSibling.hidden===false")
     for _ in range(100):
-        if len(saved)==3: break
+        if len(saved)==3 and not saved["catalog"].startswith("0"*40): break
         page.wait_for_timeout(100)
     assert all(saved[k][41:]==v for k,v in files.items())
     context.set_offline(True)

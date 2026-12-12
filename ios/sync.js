@@ -9,6 +9,8 @@ const KotoSync = (() => {
         const valid = key === 'catalog'
             ? r => r && string(r.id) && string(r.name) && string(r.hiragana) && strings(r.gimmick_en)
                 && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
+                && (r.ex===undefined||(Array.isArray(r.ex)&&r.ex.every(x=>x&&string(x.kind)&&string(x.name)
+                    && string(x.priority)&&string(x.effect)&&strings(x.details))))
                 && (!r.chars || Array.isArray(r.chars)) && (!r.name_ruby || string(r.name_ruby))
             : key === 'words'
             ? r => Array.isArray(r) && string(r[0]) && r[0] && string(r[1]) && strings(r[3]) && strings(r[4] || [])
@@ -24,7 +26,17 @@ const KotoSync = (() => {
         try {
             const saved = await bridge(key).postMessage('');
             if (/^[a-f0-9]{40}\n/.test(saved)) {
-                rows = parse(key, saved.slice(41));
+                const cached = parse(key, saved.slice(41));
+                // A v1.3 guest can have a valid offline catalog without EX fields.
+                if(key==='catalog'){
+                    const bundled = new Map(rows.map(unit=>[unit.id,unit]));
+                    for(const unit of cached){
+                        if(unit.ex===undefined)unit.ex=bundled.get(unit.id)?.ex;
+                        bundled.delete(unit.id);
+                    }
+                    cached.push(...bundled.values());
+                }
+                rows = cached;
                 versions[key] = saved.slice(0, 40);
             }
         } catch (_) { /* Keep the bundled copy. */ }

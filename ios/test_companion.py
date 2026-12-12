@@ -58,14 +58,47 @@ with sync_playwright() as p:
         a.select_option('#scope','owned')
         assert a.locator('.unit-card').count()==1
         a.click('.unit-card summary')
+        a.click('.replace')
+        assert a.locator('#unsort').count()==1
+        tab('deck')
         a.click('#analysis summary')
         no_overflow()
         a.click('#exportDeck')
         assert a.input_value('#deckUnit0')=='ただ'
-        a.click('.replace')
-        assert a.locator('#unsort').count()==1
         tab('more')
         no_overflow()
+    tab('deck')
+    a.fill('#presetTitle','First deck')
+    a.click('#savePreset')
+    a.select_option('#selectDeck','starter1')
+    a.click('#loadPreset')
+    assert a.locator('.deck-piece').count()==12
+    assert 'Search × 2' in a.inner_text('#deckEX')
+    a.click('.ex-type summary')
+    assert 'アズール' in a.inner_text('#deckEX')
+    a.click('#savePreset')
+    a.click('[data-member="1"]')
+    a.click('#promote')
+    a.click('[data-member="2"]')
+    a.click('#dropMember')
+    a.fill('#presetTitle','Second')
+    a.click('#updatePreset')
+    a.reload()
+    tab('deck')
+    assert a.locator('.deck-piece').count()==11
+    assert 'イィタル' in a.locator('.deck-piece').first.inner_text()
+    a.select_option('#selectDeck','0')
+    a.click('#loadPreset')
+    assert a.locator('.deck-piece').count()==1
+    a.select_option('#selectDeck','1')
+    a.click('#removePreset')
+    a.click('#accept')
+    assert a.locator('#selectDeck option').count()==5
+    tab('units')
+    a.check('#onlyEX')
+    assert a.locator('.unit-card').count()>0
+    assert 'Super Change' in a.inner_text('#trait')
+    tab('more')
     a.check('#auto')
     a.emulate_media(color_scheme='dark')
     a.wait_for_selector('html[data-theme=dark]')

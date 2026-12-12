@@ -26,3 +26,16 @@ class CatalogTests(unittest.TestCase):
     def test_missing_skill_is_rejected(self):
         with self.assertRaises(ValueError):
             details('<div>4文字以上</div>')
+
+    def test_ex_excludes_blessings_and_charge(self):
+        from ios.catalog import ex_skills
+        page=CARD+'''<div class="skill-card card-ex-blessing">EX祝福</div>
+        <div class="skill-card card-ex"><div class="ex-accordion-container">
+        <div class="skill-proper-name">Sample</div>
+        <span class="ex-skill-name" style="font-weight:bold;">&lt;サーチ&gt;</span>
+        <span class="ex-priority-text">(神種族優先)</span>
+        <span class="ex-description">説明</span>
+        <div class="ex-detail-text">詳細<br>次の行</div>
+        <div class="skill-card card-charge"><div class="ex-detail-text">Charge</div>'''
+        self.assertEqual(ex_skills(page),[dict(kind='サーチ',name='Sample',priority='(神種族優先)',effect='説明',details=['詳細 次の行'])])
+        self.assertEqual(ex_skills(CARD),[])

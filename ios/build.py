@@ -39,7 +39,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.3.0',CFBundleVersion='5',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.4.0',CFBundleVersion='6',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',
@@ -83,7 +83,7 @@ sha=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
 (app/'catalog.js').write_bytes(f'window.sha_catalog="{sha}";window.koto_catalog='.encode()+data+b';')
 shutil.copy(root/'ios/companion.css',app)
 html=html.replace('</head>', '<link rel="stylesheet" href="companion.css"><script src="catalog.js"></script></head>')
-for script in ['engine','scanner','japanese','companion']:
+for script in ['engine','decks','scanner','japanese','companion']:
     shutil.copy(root/('ios/'+script+'.js'),app)
     html=html.replace('</head>', f'<script src="{script}.js"></script></head>')
 html = html.replace('</head>', '<script src="sync.js"></script></head>')

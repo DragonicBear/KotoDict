@@ -11,7 +11,7 @@ function translateSolver(){
         'Find Best Board':'最適な盤面を検索','Stop':'停止','Refine your search':'絞り込み',
         'Length:':'文字数','Theme:':'テーマ','Select Themes':'テーマ選択','Select All':'全選択',
         'Matches':'検索結果','Combo (High→Low)':'コンボが多い順','Combo (Low→High)':'コンボが少ない順',
-        'Length (Low→High)':'短い順','Length (High→Low)':'長い順','Pattern':'パターン',
+        'Length (Low→High)':'短い順','Length (High→Low)':'長い順','Word search':'ことば検索','Themes Selected':'選択中のテーマ',
         'Save pattern':'パターン保存','Saved patterns':'保存したパターン','Clear saved patterns':'すべて削除',
         'No saved patterns yet.':'保存したパターンはありません。','Search unit…':'キャラ検索…',
         'Kana or romaji…':'かな・ローマ字…','Search themes…':'テーマ検索…','No matches found':'該当なし',

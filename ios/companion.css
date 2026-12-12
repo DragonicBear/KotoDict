@@ -152,3 +152,27 @@ body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2
 #companion #drawChoices:empty { display:none }
 #companion #drawChoices button { color:var(--blue); padding:6px 10px }
 #companion #trialDraw:not(:empty) { margin-bottom:12px; border-bottom:1px solid var(--line) }
+
+/* Leave the last row reachable above the floating tab bar and home indicator. */
+html { scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
+body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
+#companion nav {
+    position:fixed; z-index:80; bottom:calc(9px + env(safe-area-inset-bottom));
+    left:max(10px,env(safe-area-inset-left)); right:max(10px,env(safe-area-inset-right));
+    max-width:540px; margin:0 auto; border-radius:26px; padding:5px;
+    background:linear-gradient(150deg,var(--shine),transparent 52%),var(--solid);
+    box-shadow:0 6px 26px #051d4233,inset 0 1px 1px var(--shine);
+}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))) {
+    #companion nav { background:var(--glass); -webkit-backdrop-filter:blur(26px) saturate(165%); backdrop-filter:blur(26px) saturate(165%) }
+}
+#companion nav button { display:grid; justify-items:center; align-content:center; gap:3px; height:52px; font-size:12px; border-radius:21px; line-height:1.2 }
+#companion nav svg { width:21px; height:21px }
+#companion nav button[aria-pressed=true] { background:var(--solid); color:var(--blue) }
+#companion #exCount { color:var(--blue); font-size:16px }
+#companion #exUsed { margin:4px 0 8px; font-size:14px }
+#companion #turnEX .grow { min-width:0; overflow-wrap:anywhere }
+#mainContent button.result-item { display:block; width:100%; text-align:left; color:var(--ink); font:inherit }
+#mainContent .text-filter-input { font-size:16px }
+#mainContent .text-filter-label { white-space:nowrap }
+#mainContent #clearBtn { padding:0; min-width:34px; height:34px; border:0; border-radius:50%; background:var(--field); color:var(--muted); font-size:21px }

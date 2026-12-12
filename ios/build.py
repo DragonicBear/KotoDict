@@ -39,7 +39,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.9.0',CFBundleVersion='11',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.10.0',CFBundleVersion='12',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',
@@ -66,7 +66,26 @@ for key,request in [('words',"fetch('https://raw.githubusercontent.com/DragonicB
     sha = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
     (app/(key+'.js')).write_bytes(f'window.sha_{key}="{sha}";window.koto_{key}='.encode()+data+b';')
 assert 'fetch(' not in html
-# Inject the companion after initialization, where the solver's indexes are ready.
+# Keep the website's dictionary, theme helpers, kana conversion and popup.
+# The app has its own word-only UI and storage, independent of old board filters.
+def section(start,end):
+    first=html.index(start)
+    return html[first:html.index(end,first)]
+
+search_markup=(section('<div class="text-filter-container">','<div class="results">')
+               +section('<details id="filtersSection"','<div class="text-filter-container">')
+               +section('<div class="results">','let pi,ri,ss,ts,')
+               +section('let themeToggleBtn,','let friendInput;')
+               +section('function getAllThemes()', '// Maximum one-to-one matching')
+               +section('function normalizeUnitSearch(', 'function setupCharAutocomplete(')
+               +section('function swp(bs)', '\n')
+               +'\n'+(root/'ios/word-search.js').read_text()+'\n')
+html=(html[:html.index('<details id="boardSection"')]+search_markup
+      +html[html.index("document.getElementById('loadingMsg').style.display='block';"):])
+html=html.replace('<span class="section-number" aria-hidden="true">03</span>', '')
+html=html.replace('id="textSearch" class=', 'id="textSearch" enterkeyhint="search" class=')
+html=html.replace('aria-describedby="patternHelp">','aria-describedby="patternHelp"><button id="clearBtn" type="button" aria-label="Clear search">×</button>')
+html=html.replace('>Pattern</label>', '>Word search</label>')
 assert html.count('init();})')==1 and html.count('    ld(),')==1
 html=html.replace('    ld(),','    ld(), KotoSync.load("catalog").then(rows=>window.KotoCatalog=rows),')
 html=html.replace('init();})','''const known=new Set(characters.map(c=>c.name+'|'+c.hiragana));
@@ -75,8 +94,7 @@ for(const c of window.KotoCatalog){
 }
 init();
 startCompanion({characters,words:d,find:fw,map:wordThemeMap,kana:normalizeKanaInput,
-    boardInputs:pi,deckInputs:ri,themes:getAllThemes(),
-    refresh:()=>{cc.clear();persistAppState();scheduleSearch()}});
+    themes:getAllThemes()});
 })''')
 data=(root/'ios/catalog.json').read_bytes()
 sha=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()

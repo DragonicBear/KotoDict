@@ -1,8 +1,8 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-- Play a letter in Battle and the unit leaves your available hand. The next empty tile opens automatically. Tap another tile to change the placement order.
-- Tap **Draw for B** on the trial board or **Draw unit** in the spent hand slot to choose a temporary replacement. The picker hides units already in your hand or on the board.
-- B2 is the first replacement for B. You can play it and draw again. The solver keeps the original letter, ability and EX cost on the board.
-- Undo restores the previous placement and hand. Reset restores your starting hand. Trial draws stay out of saved decks and quests.
+- The five tabs stay at the bottom of the screen, above the home indicator.
+- **Words** replaces Solver. Search by kana, romaji, exact spelling or wildcard pattern. Saved patterns, theme filters, lengths and sorting remain available. Previous board and deck filters no longer affect results.
+- **EX left** shows remaining and total skill copies in Battle and Deck. Battle also includes hand units outside the deck. Choose the skill and provider under **EX used this turn**. Next turn keeps spent copies out of suggestions.
+- Open **Manage EX skills** to restore one copy or reset the count for a new battle. The checkboxes control suggestions independently of usage.
 
-Verified with browser tests using simulated iOS services. Physical-device testing is pending.
+Usage is tracked manually. An older used-turn flag contains no provider name, so select the skill to count it. Browser tests simulate iOS services. Physical-device testing is pending.

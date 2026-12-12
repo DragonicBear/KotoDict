@@ -15,12 +15,53 @@ with sync_playwright() as p:
         readCell:{postMessage:async()=>''},
         feedback:{postMessage:async()=>true}
     }}""")
+    a.add_init_script("""if(!localStorage.getItem('kotodict-app-state-v1'))
+        localStorage.setItem('kotodict-app-state-v1', JSON.stringify({
+            board:Array(7).fill('ぬ'),deck:{boxes:['ぬ']},requireAllBoard:true,pattern:'"sai"',lengths:[],themes:[]
+        }));""")
     a.goto('https://app.test/index.html')
     def tab(key):a.click('[data-page='+key+']')
     def no_overflow():
         bad=a.evaluate("""[...document.querySelectorAll('#companion *')].filter(
            el=>el.getBoundingClientRect().right>innerWidth+1).map(el=>el.outerHTML.slice(0,95))""")
         assert not bad,bad[:3]
+    a.wait_for_selector('#resultList .result-item')
+    assert 'さい' in a.locator('.result-word').first.inner_text()
+    assert not a.locator('#boardSection,#refineSection,#optimizeSection,#exportDeck,#fromBoard').count()
+    a.fill('#textSearch','shi--')
+    a.wait_for_function("document.querySelector('.result-word').innerText.includes('し')")
+    a.click('#savePattern')
+    a.click('#clearBtn')
+    a.wait_for_selector('.result-item',state='detached')
+    a.click('#patternHistory summary')
+    a.locator('.pattern-history-reuse').first.click()
+    assert a.input_value('#textSearch')=='し--'
+    a.click('#filtersSection summary')
+    a.check('input[name=chars][value="2"]')
+    a.wait_for_selector('.result-item',state='detached')
+    a.uncheck('input[name=chars][value="2"]')
+    a.click('#themeToggleBtn')
+    a.fill('#themeSearchInput','tori')
+    a.check('.theme-checkbox[value="鳥"]')
+    a.wait_for_selector('.result-item')
+    a.click('#themeClearAll')
+    a.click('#filtersSection summary')
+    a.select_option('#sortSelect','asc')
+    a.locator('.result-item').first.click()
+    a.click('#closeWordsPopup')
+    a.reload()
+    a.wait_for_selector('#resultList .result-item')
+    assert a.input_value('#textSearch')=='し--'
+    assert a.input_value('#sortSelect')=='asc'
+    for w in [320,390,768]:
+        a.set_viewport_size({'width':w,'height':844})
+        a.evaluate('scrollTo(0,document.body.scrollHeight)')
+        assert a.evaluate('''()=>{
+            const nav=document.querySelector('#companion nav').getBoundingClientRect();
+            return nav.bottom<=innerHeight&&nav.bottom>=innerHeight-20&&nav.top>document.querySelector('#resultList').lastChild.getBoundingClientRect().bottom;
+        }''')
+        no_overflow()
+    a.set_viewport_size({'width':390,'height':844})
     tab('battle')
     a.click('#scan')
     img=BytesIO()
@@ -114,8 +155,8 @@ with sync_playwright() as p:
         tab('deck')
         a.click('#analysis summary')
         no_overflow()
-        a.click('#exportDeck')
-        assert a.input_value('#deckUnit0')=='ただ'
+        assert not a.locator('#exportDeck').count()
+        assert 'Gimmick coverage' in a.inner_text('#report')
         tab('more')
         no_overflow()
     tab('deck')
@@ -221,16 +262,31 @@ with sync_playwright() as p:
     a.click('#handOnly')
     a.click('#solve')
     assert 'All Gimmicks' in a.locator('.ex-note').first.inner_text()
-    a.check('#exUsed')
+    assert '3 / 3' in a.inner_text('#exCount')
+    a.select_option('#exUsed','1827-0')
+    assert '2 / 3' in a.inner_text('#exCount')
     assert not a.locator('#moves article').count()
     a.click('#solve')
     assert 'No matching move' in a.inner_text('#moves')
     tab('deck')
     tab('battle')
-    assert a.is_checked('#exUsed')
+    assert a.input_value('#exUsed')=='1827-0'
     a.click('#nextTurn')
-    assert not a.is_checked('#exUsed')
+    assert a.input_value('#exUsed')==''
+    assert '2 / 3' in a.inner_text('#exCount')
+    assert not a.locator('#exUsed option[value="1827-0"]').count()
+    a.click('#solve')
+    assert 'No matching move' in a.inner_text('#moves')
+    a.select_option('#exUsed','2015-0')
+    assert '1 / 3' in a.inner_text('#exCount')
+    a.reload()
+    tab('battle')
+    assert '1 / 3' in a.inner_text('#exCount')
     a.click('#turnEX summary')
+    a.click('[data-restore="2015-0"]')
+    assert '2 / 3' in a.inner_text('#exCount')
+    a.click('#resetEX')
+    assert '3 / 3' in a.inner_text('#exCount')
     a.uncheck('[data-provider="1827-0"]')
     a.click('#solve')
     assert 'No matching move' in a.inner_text('#moves')

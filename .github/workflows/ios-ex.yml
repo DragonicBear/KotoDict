@@ -22,7 +22,7 @@ jobs:
               if u['rar_d'] in seen:continue
               seen.add(u['rar_d'])
               print(u['id'],u['name'],u['rar_d'],u['rar'])
-              html=read(SITE+'character/'+u['id']+'/')
+              html=read(SITE+'character/'+str(u['id'])+'/')
               i=html.find('class="ex-skill-name')
               print(i)
               if i>=0:print(re.sub(r'\s+',' ',html[i-650:i+1900]))

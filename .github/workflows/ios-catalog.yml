@@ -15,6 +15,15 @@ jobs:
           python3 - <<'PY'
           from scripts.update_characters import *
           data=json.load(urlopen(Request(URL,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.kotodaman-db.com/?post_type=character'}),timeout=60))
-          print(len(data),json.dumps(data[0],ensure_ascii=False)[:4000])
-          print(set(k for row in data for k in row))
+          import re
+          for url in ['https://www.kotodaman-db.com/?post_type=character&p=26','https://www.kotodaman-db.com/?post_type=character']:
+              try:
+                  page=urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=30)
+                  html=page.read().decode()
+                  print(page.url,len(html))
+                  print([v for v in re.findall(r'src="([^"]+\.js[^"]*)"',html) if 'child' in v])
+                  print(re.findall(r'[^" ]+\.json',html)[:10])
+                  print(re.findall(r'.{0,90}(?:すごわざ|文字以上|発動条件|sugo[-_]|種族).{0,120}',html)[:18])
+                  print(' '.join(re.sub('<[^>]+>',' ',html).split()).split('ダシュリ')[-2:][0][-400:])
+              except Exception as e: print(e)
           PY

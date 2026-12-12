@@ -14,14 +14,6 @@ jobs:
           import re,html
           def read(url):
               return urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=15).read().decode()
-          for uid in [26,28,1564,1566,1627,1636,1643,1644,1707,4325]:
-              try:
-                  page=read(f'https://www.kotodaman-db.com/character/{uid}/')
-                  part=page[page.index('<dt>種族'):].split('関連キャラクター')[0]
-                  text=' '.join(re.sub('<[^>]+>',' ',part).split())
-                  print(uid,re.findall(r'.{0,10}(?:ブロック|マス|ガード|ブレイカー|バルーン|トゲ|地雷|ビリビリ|レーザー).{0,95}',text)[:10])
-              except Exception as e:print(e)
-          PY
           data=read("https://gamewith.jp/kotodaman/")
           url=re.search(r"""href=['"]([^'"]+)['"][^>]*>ギミック・状態異常まとめ""",data)[1]
           print(url)

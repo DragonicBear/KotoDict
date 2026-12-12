@@ -1,29 +1,26 @@
-name: Inspect Kotodaman character schema
+name: Build iOS character catalog
 on:
   push:
     branches: [ios]
-    paths: [.github/workflows/ios-catalog.yml]
+    paths: [.github/workflows/ios-catalog.yml, ios/catalog.py]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  schema:
+  catalog:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - name: Check character feed
-        run: |
+      - run: |
           python3 - <<'PY'
           from scripts.update_characters import *
-          data=json.load(urlopen(Request(URL,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.kotodaman-db.com/?post_type=character'}),timeout=60))
           import re
-          for url in ['https://www.kotodaman-db.com/?post_type=character&p=26','https://www.kotodaman-db.com/?post_type=character']:
-              try:
-                  page=urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=30)
-                  html=page.read().decode()
-                  print(page.url,len(html))
-                  print([v for v in re.findall(r'src="([^"]+\.js[^"]*)"',html) if 'child' in v])
-                  print(re.findall(r'[^" ]+\.json',html)[:10])
-                  print(re.findall(r'.{0,90}(?:すごわざ|文字以上|発動条件|sugo[-_]|種族).{0,120}',html)[:18])
-                  print(' '.join(re.sub('<[^>]+>',' ',html).split()).split('ダシュリ')[-2:][0][-400:])
-              except Exception as e: print(e)
+          data=json.load(urlopen(URL))
+          for uid in [26,data[-1]['id']]:
+              html=urlopen(f'https://www.kotodaman-db.com/character/{uid}/',timeout=45).read().decode()
+              i=html.find('class="skill-card card-sugo')
+              print(html[i:i+2300].replace('\n',' '))
+              j=html.find('<dt>種族')
+              print(html[j-500:j+450].replace('\n',' '))
+              print(re.findall(r'.{0,70}リーダーとくせい.{0,150}',html)[-3:])
           PY

@@ -1,0 +1,23 @@
+name: Check character EX fields
+on:
+  push:
+    branches: [ios]
+    paths: [.github/workflows/ios-ex.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python3 - <<'PY'
+          from ios.catalog import *
+          data=json.loads(read(URL))
+          for field in ['trait1_en','trait2_en','blessing_en','blessing_jp','trait1_jp','trait2_jp']:
+              print(field,list({v for u in data for v in u[field] if re.search(r'(^ex_|EX|ＥＸ|デッキ)',v)})[:30])
+          for uid in ['5585','5913','26']:
+              html=read(SITE+'character/'+uid+'/')
+              print(uid,[(s[:200]) for s in re.findall(r'.{0,65}(?:EX[ぁ-龥]|ＥＸ|ex-skill|ex_skill|EX特性|EX祝福|EXスキル).{0,120}',html)][-15:])
+              print(re.findall(r'.{0,40}(?:EX|ＥＸ).{0,90}',plain(html[html.find('<dt>種族'):]))[:16])
+          PY

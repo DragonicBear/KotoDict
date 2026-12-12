@@ -4,9 +4,10 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 
 ## Using the companion
 
-- **Battle** accepts seven tiles. Enter fixed letters and leave one to four empty. Pick one unit per available position from the hand slots A–D. The board can also be copied from Solver. To paste a pattern use dots for holes.
-- **Scan screenshot** accepts a selected picture or an image copied from Photos. Align the row, width and horizontal position. Each crop is processed locally by Apple Vision. Review the seven editable fields before applying. Japanese OCR requires iOS 16 or later. Use in-app import with LiveContainer, which does not register this guest as a Photos share extension.
-- In **Quest & multiplayer**, mark filled tiles placed by teammates and select required guards or breakers for empty tiles. A named preset stores board, hand, gimmicks, teammate tiles, weakness, deck and ranking. Reusing a preset name updates it.
+- **Battle** accepts seven tiles. Enter fixed letters, leaving one to four empty. Tap a hand slot and choose from the active deck, owned units or all units without leaving Battle. A–D searches the hand. Full Deck uses all available cards in the current deck, with D1–D12 referring to roster positions. Each slot can be used once.
+- **Scan screenshot** accepts a selected picture or an image copied from Photos. The scanner estimates the row from the seven tile rims. Adjust the sliders if needed. It isolates kana, checks for empty circles, and uses Apple Vision plus local font matching. Review and correct the editable letters before applying. Japanese Vision support requires iOS 16 or later.
+- **Gimmick** buttons under each tile offer placement hazards for empty spaces and blocks for fixed letters. Changing between a fixed and empty tile clears an incompatible gimmick.
+- **Quest boards** stores multiple layouts per quest. Create a quest with the first board, enter the next layout, then tap Add current board. Tap a saved layout to switch. Update and delete require a second tap. Deleting the last board removes the quest. Older single-board presets migrate to one board. Board changes restore kana, compatible gimmicks and weakness while keeping the current roster, hand and ranking.
 - **Units** searches by name, reading, kana or skill and filters by owned status, deck, element, race and ability. Expand a card for the Japanese source text. Deselect locked letters. An asterisk marks kana with an unlock requirement. Special Copy and Change letters are restricted to matching tiles. Blessing triggers are opt-in. Portraits load from Kotodaman DB online. Offline cards show kana.
 - **Deck** manages rosters independently of quest presets and the solver’s kana loadouts. Load a starter or choose New, then add characters from Units. Select a roster member to set the leader or remove the unit. Save as new stores an ordered copy on this device. Update active edits the loaded preset, including its name. Loading a different preset asks before discarding unsaved roster changes. The board, current hand, and account-wide unlock choices stay unchanged.
 - The Fire · Copy, Water · Change and Freezing starters each have 12 units with the named gimmick ability. They are examples from the full catalog. Check your collection and unlocks before using them.
@@ -16,7 +17,15 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 
 ## Scoring limits
 
-The solver enumerates placements without reusing a hand slot, counts contiguous dictionary hits involving a played tile, and keeps up to 15 placements. Each trigger must match a word spanning its unit. Conditions on one line are conjunctive, different lines are alternatives. Unsupported clauses and missing conditions are never counted. Balanced scoring adds combo count, twice the predicted Sugowaza count, twice the weakness matches and the number of required tiles involved in words. It does not predict damage, bonus combos, enemy effects, board transformations or turn order. Confirm traits and unlocks in game.
+The solver enumerates placements without reusing a hand slot, counts contiguous dictionary hits involving a played tile, and keeps up to 15 placements. Each trigger must match a word spanning its unit. Conditions on one line are conjunctive, different lines are alternatives. Unsupported clauses and missing conditions are never counted. Balanced scoring adds combo count, twice the predicted Sugowaza count, twice the weakness matches and gimmick hits. It does not predict damage, bonus combos, enemy effects, board transformations or turn order. Confirm traits and unlocks in game.
+
+### Gimmick planning rules
+
+Based on [GameWith’s Kotodaman gimmick guide](https://gamewith.jp/kotodaman/article/show/100531) and the requested guard-first strategy, the planner searches for protected moves. Some valid in-game moves that accept damage or use transformations are intentionally excluded.
+
+- Copy, Change, Landmine, Weakening and Balloon require a matching guard on the placement. Super traits satisfy regular requirements. Special kana remain restricted to matching tiles.
+- Shield, Heal, Freeze, Smash and Wall require at least one adjacent matching breaker sharing a word with the fixed tile. The hit count reports matching words rather than durability loss. A Wall allows words starting or ending there but blocks crossing words even with a breaker. Clear its marking once it falls. Freeze can prevent adjacent units acting until the block breaks.
+- When a word touches Needle, adjacent units need guards. Shock checks everyone participating in each touching word. Laser assumes the indicated direction extends to the board edge and requires the closest guard first. Stage-specific ranges, block durability, damage, and within-turn transitions are not inferred.
 
 ## Data and builds
 

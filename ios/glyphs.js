@@ -1,0 +1,129 @@
+// Remove the tile rim, then compare normalized silhouettes with local Japanese fonts.
+const TileReader=(()=>{
+    const side=96,dim=24;
+    let templates;
+    function locate(image){
+        const canvas=document.createElement('canvas');
+        const w=canvas.width=588,h=Math.round(image.height*w/image.width);
+        if(h>2500||h<200)return null;
+        canvas.height=h;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(image,0,0,w,h);
+        const data=ctx.getImageData(0,0,w,h).data;
+        const light=(x,y)=>{
+            const p=4*(Math.round(y)*w+Math.round(x));
+            return (data[p]+data[p+1]+data[p+2])/3;
+        };
+        // Fit a common radius to seven bright rims.
+        const rays=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
+        let best={score:0};
+        for(let width=90;width<=100;width++){
+            const pitch=w*width/700;
+            for(let cy=Math.ceil(h*.28);cy<=h*.70;cy+=2){
+                for(const fraction of [.39,.405,.42,.435]){
+                    let score=0;
+                    for(let i=-3;i<=3;i++){
+                        const cx=w/2+i*pitch;
+                        for(const [x,y] of rays){
+                            const edge=light(cx+x*pitch*fraction,cy+y*pitch*fraction);
+                            const outside=light(cx+x*pitch*.47,cy+y*pitch*.47);
+                            score+=Math.max(0,edge-150)*.5+Math.max(0,edge-outside);
+                        }
+                    }
+                    if(score>best.score)best={width,y:100*(cy-pitch/2)/(h-pitch),score};
+                }
+            }
+        }
+        return best.score>7500?best:null;
+    }
+    function shape(mask){
+        let l=side,r=0,t=side,b=0,n=0;
+        for(let i=0;i<mask.length;i++)if(mask[i]){
+            const x=i%side,y=Math.floor(i/side);
+            l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);n++;
+        }
+        if(n<90||n>3400||b-t<13||r-l<5)return null;
+        const w=r-l+1,h=b-t+1;
+        const pixels=new Float32Array(dim*dim);
+        for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
+            if(mask[y*side+x]){
+                const pos=Math.floor((y-t)*dim/h)*dim+Math.floor((x-l)*dim/w);
+                pixels[pos]=Math.min(1,pixels[pos]+dim*dim/(w*h));
+            }
+        }
+        return {pixels,w,h,l,t,mask};
+    }
+    function glyphs(){
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=side;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineJoin='round';
+        const entries=[];
+        for(const weight of [500,900]){
+            ctx.font=weight+' 66px "Hiragino Sans","Noto Sans CJK JP",sans-serif';
+            for(const c of 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ'){
+                ctx.clearRect(0,0,side,side);ctx.fillText(c,48,49);
+                if(weight===900){ctx.lineWidth=2;ctx.strokeText(c,48,49)}
+                const rgba=ctx.getImageData(0,0,side,side).data;
+                const ref=shape(Uint8Array.from({length:side*side},(_,i)=>rgba[i*4+3]>120));
+                if(ref)entries.push({c,...ref});
+            }
+        }
+        return entries;
+    }
+    function match(s){
+        if(!templates)templates=glyphs();
+        let best={score:0,letter:''};
+        for(const ref of templates){
+            let dot=0,norm=0;
+            for(let i=0;i<s.pixels.length;i++){
+                const a=s.pixels[i],b=ref.pixels[i];
+                dot+=a*b;norm+=a*a+b*b;
+            }
+            const score=2*dot/norm-.1*Math.abs(Math.log(s.w*ref.h/s.h/ref.w));
+            if(score>best.score)best={letter:ref.c,score};
+        }
+        return best;
+    }
+    function extract(ctx){
+        const rgba=ctx.getImageData(0,0,side,side).data;
+        const navy=new Uint8Array(side*side),black=new Uint8Array(side*side);
+        let pale=0;
+        for(let i=0;i<navy.length;i++){
+            if((i%side-47.5)**2+(Math.floor(i/side)-47.5)**2>35**2)continue;
+            const r=rgba[4*i],g=rgba[4*i+1],b=rgba[4*i+2];
+            if(r>125&&g>125&&b>125)pale++;
+            if(r<86&&g<100&&b>r+20&&b>g+9)navy[i]=1;
+            if((r+g+b)/3<92)black[i]=1;
+        }
+        return shape(navy)||(pale>800?shape(black):null);
+    }
+    async function read(s){
+        if(!s)return '';
+        const {letter,score}=match(s);
+        const backup=score>.53?letter:'';
+        // Repeat the isolated kana so Vision sees a text line.
+        const tile=document.createElement('canvas'),row=document.createElement('canvas');
+        tile.width=tile.height=side;row.width=512;row.height=192;
+        const target=tile.getContext('2d'),img=target.createImageData(side,side);
+        s.mask.forEach((v,i)=>{img.data[4*i+3]=v?255:0});
+        target.putImageData(img,0,0);
+        const ctx=row.getContext('2d');
+        ctx.fillStyle='white';ctx.fillRect(0,0,512,192);
+        const k=132/Math.max(s.w,s.h);
+        for(let i=0;i<3;i++)ctx.drawImage(tile,s.l,s.t,s.w,s.h,96+160*i-s.w*k/2,96-s.h*k/2,s.w*k,s.h*k);
+        try{
+            const bridge=window.webkit?.messageHandlers?.readCell;
+            if(!bridge)return backup;
+            let timer;
+            const timeout=new Promise(resolve=>timer=setTimeout(()=>resolve(''),3000));
+            const text=await Promise.race([bridge.postMessage(row.toDataURL().split(',')[1]),timeout]).finally(()=>clearTimeout(timer));
+            const chars=[...String(text).normalize('NFKC')].filter(x=>/[ぁ-ゖァ-ヶ]/.test(x)).map(c=>wanakana.toHiragana(c));
+            const consensus=chars.find(c=>chars.filter(x=>x===c).length>=2);
+            if(consensus)return consensus;
+            if(score>.73||chars.length!==1)return backup;
+            return chars[0];
+        }catch{return backup}
+    }
+    return {locate,extract,read,side};
+})();

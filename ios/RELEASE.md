@@ -1,8 +1,10 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later.
 
-- **Deck** now has its own tab. Choose **Fire · Copy**, **Water · Change** or **Freezing** and tap **Load** to try a 12-unit starter.
-- Save and switch between named decks, change the leader, and update or delete your saved copies. Deck changes leave your quest settings and board in place.
-- **EX skills** groups the deck’s skills by type. Tap a group for each contributing character, target priority and effect. Counts represent copies in the roster. In-game effects may have separate activation rules.
-- **Units** has an EX filter. English gimmick names now use title case throughout the app.
+- Pick A–D directly in Battle. Switch to Full Deck to include units outside the current hand. D1–D12 identify roster slots.
+- Tap the buttons beneath the board to assign gimmicks. Fixed letters offer blocks. Open spaces offer placement hazards. Walls stop crossing words even when a breaker is present.
+- Save several boards with independent gimmicks and weaknesses in one quest. Older quests start with one board. Multiplayer controls have been removed.
+- Screenshot import now locates the seven circles, isolates the lettering and uses offline shape matching when Vision misses individual kana. Review all seven tiles before applying.
 
-Data comes from Kotodaman DB. EX skills are separate from EX blessings and Charge skills. This unsigned build was tested in browser previews. LiveContainer device testing remains pending.
+The solver uses a guard-first strategy and requires a matching adjacent breaker in a shared word for breakable blocks. It reports hits without predicting durability or damage. Laser coverage assumes the selected direction extends to the board edge. See the [rules reference](https://gamewith.jp/kotodaman/article/show/100531).
+
+The OCR fallback was tested with a reconstructed board. On-device testing of Apple Vision and LiveContainer is still pending.

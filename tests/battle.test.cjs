@@ -11,7 +11,7 @@ function find(board){
     return words;
 }
 const unit={hiragana:'あか',conditions:['文字「か」「あ」で始まる + 4文字以上','テーマ「鳥」'],gimmick_en:['super_copy']};
-const opts={board:['','い','か','い','み','み','み'],hand:[unit],tiles:[],played:[],rank:'overall',weakness:'地名',find,map:dictionary,cancel:()=>false};
+const opts={board:['','い','か','い','み','み','み'],hand:[unit],tiles:[],rank:'overall',weakness:'地名',find,map:dictionary,cancel:()=>false};
 test('conditions must apply to the unit position and a single qualifying word',()=>{
     const words=find('あいかいみみみ');
     assert.equal(activation(unit,words,0,dictionary),unit.conditions[1]);
@@ -29,14 +29,12 @@ test('alternative triggers, combo threshold and unknown blessings',()=>{
     assert.equal(run('特殊条件','4文字以上'),'4文字以上');
     assert.equal(run(),null);
 });
-test('no fixed-only combos, but teammate words count',async()=>{
+test('fixed-only words do not count',async()=>{
     const [best]=await solve(opts);
     assert.equal(best.text,'あいかいみみみ');
     assert.equal(best.score.combo,2);
     assert.equal(best.score.sugo,1);
     assert.equal(best.score.weak,1);
-    const [coop]=await solve({...opts,played:[2]});
-    assert.equal(coop.score.combo,4);
 });
 test('guards restrict placement and one hand slot cannot fill two tiles',async()=>{
     assert.equal(guards(unit,'copy'),true);
@@ -59,7 +57,7 @@ test('super change and copy kana require their matching tile type',async()=>{
     const run=tile=>solve({...opts,hand:[card],tiles:[tile]});
     assert.deepEqual(await run(''),[]);
     assert.equal((await run('copy')).length,1);
-    assert.equal((await run('super_change')).length,2);
+    assert.equal((await run('super_change')).length,0);
     assert.equal((await run('change')).length,2);
 });
 test('four hand cards with overlapping readings still preserve each individual slot and rank triggers',async()=>{
@@ -69,4 +67,47 @@ test('four hand cards with overlapping readings still preserve each individual s
     assert.equal(moves[0].text,'あいかいみみみ');
     assert.ok(moves.every(move=>new Set(move.slots).size===4));
     assert.ok(moves.length<=15);
+});
+test('wall permits endpoint hits and blocks crossing even with a breaker',async()=>{
+    const hand=[{hiragana:'あ',gimmick_en:['super_wall']}];
+    const tiles=['','wall'];
+    const [move]=await solve({...opts,hand,tiles});
+    assert.deepEqual(move.words.map(w=>w.word),['あい']);
+    assert.deepEqual(move.hits[0].via,[0]);
+    assert.deepEqual(await solve({...opts,tiles}),[]);
+    assert.equal(missing(opts.board,['あ'],find,tiles)[0].words.length,1);
+});
+test('fixed blocks require an adjacent breaker in a shared word',async()=>{
+    for(const g of ['shield','healing','freezing','smash']){
+        const hand=[{hiragana:'あ',gimmick_en:[g]}];
+        const [move]=await solve({...opts,hand,tiles:['',g]});
+        assert.equal(move.hits[0].count,2);
+        assert.deepEqual(await solve({...opts,hand,tiles:['','',g]}),[]);
+        assert.deepEqual(await solve({...opts,tiles:['',g]}),[]);
+        assert.deepEqual(await solve({...opts,hand,tiles:[g]}),[]);
+    }
+});
+test('full deck searches all twelve slots and identifies off-hand cards',async()=>{
+    const hand=Array.from({length:11},()=>({hiragana:'め'})).concat(unit);
+    const [best]=await solve({...opts,hand,tiles:['copy']});
+    assert.deepEqual(best.slots,[11]);
+    assert.deepEqual(await solve({...opts,hand:hand.slice(0,4),tiles:['copy']}),[]);
+});
+test('shock requires all participants, needle only neighbors, laser the first guard',async()=>{
+    const board=['','い','か','','み','み','み'];
+    for(const g of ['needle','shock','laserBoth']){
+        const hand=[{hiragana:'あ',gimmick_en:[g==='laserBoth'?'laser':g]},{hiragana:'い'}];
+        const moves=await solve({...opts,board,hand,tiles:['',g]});
+        assert.equal(moves.length,g==='needle'?1:0);
+    }
+});
+test('deck index and direct enumeration agree on disjoint openings and repeated choices',async()=>{
+    const hand=[unit,{hiragana:'いい'},{hiragana:'かあ'},{hiragana:'あか'}];
+    const board=['','い','','い','','み','み'];
+    for(const rank of ['overall','sugo','combo','weak','longest','hit']){
+        const small=await solve({...opts,hand,rank,board});
+        const indexed=await solve({...opts,hand:[...hand,null],rank,board});
+        const summary=rows=>rows.map(r=>[r.text,r.slots,r.score]);
+        assert.deepEqual(summary(indexed),summary(small));
+    }
 });

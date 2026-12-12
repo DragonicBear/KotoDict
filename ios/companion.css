@@ -89,3 +89,14 @@
 @media(min-width:680px) {
     #companion .deck-grid-ios { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
+#companion #tileButtons { margin-top:4px }
+#companion #tileButtons button { min-height:37px; font-size:12px; padding:0 }
+#companion #quickBoard { margin-bottom:4px }
+#companion #tilePicker small { margin:8px 0 }
+#companion .stage { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px; margin:6px 0 }
+#companion .stage button { padding:6px; overflow-wrap:anywhere }
+#companion .stage button:first-child { text-align:left }
+#companion #handList { max-height:235px; overflow:auto; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:8px 0; overscroll-behavior:contain }
+#companion #handList button { padding:6px; text-align:left; overflow-wrap:anywhere }
+#companion .hand button[aria-expanded=true] { outline:2px solid var(--blue) }
+#companion #handPicker:not(:empty) { border-block:1px solid var(--line); padding:6px 0 }

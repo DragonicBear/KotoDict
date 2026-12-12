@@ -1,6 +1,6 @@
 // Restrict recognition to seven user-confirmed crops. Images never leave WebKit/Vision.
 function openScanner(box,update,t) {
-    box.innerHTML=`<p class="hint">${t('Choose a screenshot or paste an image. Align the seven boxes with the board. Japanese text recognition needs iOS 16 or later.','スクリーンショットを選択、または貼り付け、7マスを合わせます。日本語認識はiOS 16以降。')}</p>
+    box.innerHTML=`<p class="hint">${t('Choose a screenshot or paste an image. Align the seven boxes with the board. Check the suggested tiles before applying.','スクリーンショットを選択、または貼り付け、7マスを合わせます。認識後に文字を確認してください。')}</p>
     <input type="file" accept="image/*" aria-label="Screenshot">
     <button id="pasteImage">${t('Paste copied photo','コピーした画像を貼り付け')}</button>
     <div hidden id="crop"><canvas></canvas>
@@ -32,7 +32,12 @@ function openScanner(box,update,t) {
         const url=URL.createObjectURL(file);
         try{
             const img=new Image();img.src=url;await img.decode();
-            image=img;$('#crop').hidden=false;draw();
+            image=img;
+            const fit=TileReader.locate(img);
+            $('#crop-width').value=fit?.width||96;
+            $('#crop-y').value=fit?.y||48;
+            $('#crop-x').value=50;
+            $('#crop').hidden=false;draw();
         }catch{status.textContent=t('Choose another image.','別の画像を選択してください。')}
         finally{URL.revokeObjectURL(url)}
     }
@@ -51,22 +56,22 @@ function openScanner(box,update,t) {
     read.onclick=async()=>{
         const current=++run;
         const {left,top,size}=region;
-        const cell=document.createElement('canvas');cell.width=cell.height=224;
+        const cell=document.createElement('canvas');cell.width=cell.height=TileReader.side;
         const crop=cell.getContext('2d');
         read.disabled=true;$('#review').replaceChildren();
         const values=[];
         try{
             for(let i=0;i<7;i++){
                 status.textContent=(i+1)+' / 7';
-                crop.fillStyle='white';crop.fillRect(0,0,224,224);
-                crop.drawImage(image,left+(i+.04)*size,top+.04*size,.92*size,.92*size,12,12,200,200);
-                const found=await window.webkit.messageHandlers.readCell.postMessage(cell.toDataURL().split(',')[1]);
-                if(current!==run)return;
-                const kana=wanakana.toHiragana(found).match(/[ぁ-ゖー]/g)||[];
-                values.push(kana.length===1?kana[0]:'');
+                crop.drawImage(image,left+i*size,top,size,size,0,0,cell.width,cell.height);
+                const result=await TileReader.read(TileReader.extract(crop));
+                if(current!==run||!box.isConnected)return;
+                values.push(result);
             }
-            status.textContent=t('Check every tile before applying.','認識結果を確認してください。');
+            status.textContent=values.some(Boolean)?t('Check every tile before applying.','認識結果を確認してください。'):t('No letters detected. Adjust the row or enter the letters below.','文字なし。位置を調整するか下に入力してください。');
             $('#review').innerHTML='<div class="seven">'+values.map((c,i)=>`<input aria-label="OCR ${i+1}" value="${c}" placeholder="·">`).join('')+'</div><button id="applyScan">'+t('Use these tiles','反映')+'</button>';
+            const check=()=>$('#applyScan').disabled=![...box.querySelectorAll('#review input')].some(el=>el.value.trim());
+            $('#review').oninput=check;check();
             $('#applyScan').onclick=()=>{
                 box.querySelectorAll('#review input').forEach((el,i)=>update(i,el.value));
                 box.replaceChildren();box.onpaste=null;

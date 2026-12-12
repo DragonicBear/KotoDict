@@ -43,60 +43,197 @@ const BattleEngine = (() => {
     function guards(unit, gimmick) {
         return !gimmick || unit.gimmick_en?.some(x=>x===gimmick || x==='super_'+gimmick);
     }
-    // Each empty tile consumes one distinct hand slot. Fixed teammates count as
-    // played tiles for combo purposes, but never use the player's hand.
-    async function solve({board,hand,tiles,played,rank,weakness,find,map,cancel}) {
-        const holes=board.flatMap((x,i)=>x?[]:[i]);
-        const cells=board.slice(),used=new Set(),assigned=[],results=[];
-        let scanned=0;
-        function evaluate() {
-            const text=cells.join('');
-            const words=find(text).filter(w=>holes.some(i=>w.start<=i&&i<=w.end)||played.some(i=>w.start<=i&&i<=w.end));
-            if (!words.length) return;
-            const skills=holes.map((p,i)=>activation(hand[assigned[i]],words,p,map));
-            const sugo=skills.filter(Boolean).length;
-            const weak=weakness?words.filter(w=>map.get(w.word)?.includes(weakness)).length:0;
-            const longest=Math.max(...words.map(w=>w.length));
-            const hit=holes.filter(p=>tiles[p]&&words.some(w=>w.start<=p&&w.end>=p)).length;
-            const combo=words.length;
-            const score={combo,weak,longest,sugo,hit,overall:combo+2*sugo+2*weak+hit};
-            results.push({text,words,skills,score,slots:assigned.slice(),holes});
-            if(results.length>120) trim();
-        }
-        function trim(){
-            results.sort((a,b)=>b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo);
-            results.length=Math.min(results.length,15);
-        }
-        function* walk(i) {
-            if (i===holes.length) { evaluate(); yield 1; return; }
-            const p=holes[i];
-            for(let j=0;j<hand.length;j++) {
-                const u=hand[j];
-                if(!u||used.has(j)||!guards(u,tiles[p])) continue;
-                used.add(j); assigned[i]=j;
-                for(const c of new Set(u.hiragana)) {
-                    if(!kana.test(c)||!allowed(u,c,tiles[p])) continue;
-                    cells[p]=c;
-                    yield* walk(i+1);
-                }
-                used.delete(j);
-            }
-        }
-        for(const _ of walk(0)) {
-            if(++scanned%400===0) {
-                await new Promise(r=>setTimeout(r,0));
-                if(cancel()) return [];
-            }
-        }
-        trim(); return results;
+    // GameWith 100531 distinguishes fixed blocks from placement squares.
+    const blocks=['shield','healing','wall','freezing','smash'];
+    const fixed=[...blocks,'needle','shock','laserLeft','laserRight','laserBoth'];
+    const open=['copy','change','weakening','landmine','balloon'];
+    const options=letter=>letter?fixed:open;
+    function crosses(w,tiles){
+        for(let i=w.start+1;i<w.end;i++)if(tiles[i]==='wall')return true;
+        return false;
     }
-    function missing(board,letters,find) {
+    const covers=(w,p)=>w.start<=p&&p<=w.end;
+    function analyze(board,tiles,holes,words){
+        const required=holes.map(()=>new Set()),breakers=[],hits=[];
+        for(let pos=0;pos<board.length;pos++){
+            const kind=tiles[pos];
+            if(!kind) continue;
+            if(!board[pos]){
+                hits.push({pos,kind,count:1});
+                continue;
+            }
+            const touching=words.filter(w=>covers(w,pos));
+            if(blocks.includes(kind)){
+                // A legal breaker hit touches the block and the adjacent unit.
+                const near=holes.map((p,i)=>({p,i,n:touching.filter(w=>covers(w,p)).length}))
+                    .filter(x=>Math.abs(pos-x.p)===1&&x.n);
+                if(!near.length)return null;
+                breakers.push({pos,kind,near,touching});
+            }else if(kind.startsWith('laser')){
+                // Put the nearest guard down first in each firing direction.
+                for(const side of [-1,1]){
+                    if((side<0&&kind==='laserRight')||(side>0&&kind==='laserLeft'))continue;
+                    const candidates=holes.filter(p=>(p-pos)*side>0);
+                    if(!candidates.length)continue;
+                    const i=holes.indexOf(side<0?candidates[candidates.length-1]:candidates[0]);
+                    required[i].add('laser');
+                    hits.push({pos,kind,count:1,via:[holes[i]]});
+                }
+            }else if(touching.length){
+                holes.forEach((p,i)=>{
+                    if(kind==='needle'?Math.abs(p-pos)===1:touching.some(w=>covers(w,p)))required[i].add(kind);
+                });
+                hits.push({pos,kind,count:kind==='shock'?touching.length:1});
+            }
+        }
+        return {required,breakers,hits};
+    }
+    // Index legal word spans by the last open tile in the span. Earlier
+    // matches can then be reused when only a later tile changes.
+    function indexSpans(board,holes,choices,tiles,map){
+        const byLength=Array.from({length:8},()=>[]);
+        const byDepth=holes.map(()=>[]);
+        const codes=choices.map(pool=>new Map(pool.map(([c],i)=>[c,i])));
+        for(let start=0;start<6;start++)for(let end=start+1;end<7;end++){
+            if(crosses({start,end},tiles))continue;
+            const first=holes.findIndex(p=>p>=start);
+            if(first<0||holes[first]>end)continue;
+            let last=first;
+            while(holes[last+1]<=end)last++;
+            let mod=1;
+            for(let i=first;i<=last;i++)mod*=choices[i].length;
+            const span={start,end,first,last,mod,lookup:new Map()};
+            byDepth[last].push(span);
+            byLength[end-start+1].push(span);
+        }
+        for(const word of map.keys()){
+            if(word.length>7)continue;
+            next:for(const span of byLength[word.length]){
+                let code=0,k=span.first;
+                for(let p=span.start;p<=span.end;p++){
+                    const c=word[p-span.start];
+                    if(board[p]){
+                        if(board[p]!==c)continue next;
+                    }else{
+                        const digit=codes[k].get(c);
+                        if(digit===undefined)continue next;
+                        code=code*choices[k++].length+digit;
+                    }
+                }
+                span.lookup.set(code,{word,start:span.start,end:span.end,length:word.length});
+            }
+        }
+        return byDepth;
+    }
+    // Search each distinct spelling once. Then match the kana to unique cards.
+    // This avoids re-running dictionary lookup for interchangeable deck members.
+    async function solve({board,hand,tiles=[],rank,weakness,find,map,cancel=()=>false}){
+        const holes=board.flatMap((x,i)=>x?[]:[i]);
+        if(!holes.length||holes.length>4||tiles.some((g,i)=>g&&!options(board[i]).includes(g)))return [];
+        const choices=holes.map(p=>{
+            const pool=new Map();
+            hand.forEach((u,j)=>{
+                if(!u||!guards(u,tiles[p]))return;
+                for(const c of new Set(u.hiragana)){
+                    if(!kana.test(c)||!allowed(u,c,tiles[p]))continue;
+                    if(!pool.has(c))pool.set(c,[]);
+                    pool.get(c).push(j);
+                }
+            });
+            return [...pool];
+        });
+        if(choices.some(c=>!c.length))return [];
+        const results=[],cells=board.slice(),slotPools=[],assigned=[],skills=[];
+        const compare=(a,b)=>b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit;
+        const indexed=hand.length>4?indexSpans(board,holes,choices,tiles,map):null;
+        const partial=[];
+        let cutoff;
+        function evaluate(){
+            const words=indexed?partial:find(cells.join('')).filter(w=>!crosses(w,tiles)&&holes.some(p=>covers(w,p)));
+            if(!words.length)return;
+            const combo=words.length;
+            let longest=0,weak=0;
+            for(const w of words){
+                if(w.length>longest)longest=w.length;
+                if(weakness&&map.get(w.word)?.includes(weakness))weak++;
+            }
+            if(cutoff){
+                const hit=tiles.reduce((n,g)=>n+(!g?0:blocks.includes(g)||g==='shock'?combo:g==='laserBoth'?2:1),0);
+                const sugo=holes.length;
+                const score={combo,longest,weak,hit,sugo,overall:combo+2*sugo+2*weak+hit};
+                if(compare({score},cutoff)>=0)return;
+            }
+            const plan=analyze(board,tiles,holes,words);
+            if(!plan)return;
+            const pool=slotPools.map((ids,i)=>ids.filter(id=>{
+                for(const g of plan.required[i])if(!guards(hand[id],g))return false;
+                return true;
+            }).map(id=>({id,skill:activation(hand[id],words,holes[i],map)}))
+                .sort((a,b)=>Number(!!b.skill)-Number(!!a.skill)));
+            if(pool.some(row=>!row.length))return;
+
+            let best;
+            function assign(i,mask,sugo){
+                if(best&&!plan.breakers.length&&best.score.sugo>=sugo+holes.length-i)return;
+                if(i<holes.length){
+                    for(const {id,skill} of pool[i]){
+                        if(mask&(1<<id))continue;
+                        assigned[i]=id;skills[i]=skill;
+                        assign(i+1,mask|(1<<id),sugo+Number(!!skill));
+                    }
+                    return;
+                }
+                const hits=plan.hits.slice();
+                for(const {kind,pos,near,touching} of plan.breakers){
+                    const via=near.filter(x=>guards(hand[assigned[x.i]],kind)).map(x=>x.p);
+                    if(!via.length)return;
+                    hits.push({pos,kind,via,count:touching.filter(w=>via.some(p=>covers(w,p))).length});
+                }
+                const hit=hits.reduce((n,h)=>n+h.count,0);
+                const score={combo,weak,longest,sugo,hit,overall:combo+2*sugo+2*weak+hit};
+                if(!best||compare({score},best)<0)
+                    best={text:cells.join(''),words:words.slice(),skills:skills.slice(),score,slots:assigned.slice(),holes,hits};
+            }
+            assign(0,0,0);
+            if(best)results.push(best);
+            if(results.length>45){results.sort(compare);results.length=15;cutoff=results[14]}
+        }
+        const strides=choices.map((_,i)=>choices.slice(i+1).reduce((n,pool)=>n*pool.length,1));
+        const total=strides[0]*choices[0].length;
+        const sizes=holes.map(()=>0);
+        let last=Date.now();
+        for(let n=0;n<total;n++){
+            for(let i=0;i<holes.length;i++){
+                if(n%strides[i])continue;
+                const code=Math.floor(n/strides[i]);
+                const [letter,ids]=choices[i][code%choices[i].length];
+                cells[holes[i]]=letter;
+                slotPools[i]=ids;
+                if(indexed){
+                    partial.length=i?sizes[i-1]:0;
+                    for(const span of indexed[i]){
+                        const w=span.lookup.get(code%span.mod);
+                        if(w)partial.push(w);
+                    }
+                    sizes[i]=partial.length;
+                }
+            }
+            evaluate();
+            if(n%256===0&&Date.now()-last>=25){
+                await new Promise(r=>setTimeout(r,0));
+                if(cancel())return [];
+                last=Date.now();
+            }
+        }
+        return results.sort(compare).slice(0,15);
+    }
+    function missing(board,letters,find,tiles=[]) {
         const counts=[];
         board.forEach((v,i)=>{
             if(v) return;
             for(const char of letters) {
                 const copy=board.slice(); copy[i]=char;
-                const words=find(copy.map(v=>v||'·').join('')).filter(w=>w.start<=i&&w.end>=i);
+                const words=find(copy.map(v=>v||'·').join('')).filter(w=>!crosses(w,tiles)&&covers(w,i));
                 if(words.length) counts.push({pos:i,char,words});
             }
         });
@@ -107,6 +244,6 @@ const BattleEngine = (() => {
         const traits=new Set(units.flatMap(u=>u.gimmick_en||[]));
         return {letters,traits};
     }
-    return {solve,activation,guards,allowed,missing,coverage};
+    return {options,solve,activation,guards,allowed,missing,coverage};
 })();
 if(typeof module!=='undefined') module.exports=BattleEngine;

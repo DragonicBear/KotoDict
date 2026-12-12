@@ -42,7 +42,12 @@ def details(html):
     card=html.split('class="skill-card card-sugo"',1)[-1].split('class="skill-card ',1)[0]
     conditions=[plain(c.replace('<span class="cond-and">',' + <span>')) for c in re.findall(r'class="condition-line">(.*?)</div>',card,re.S)]
     if 'class="skill-card card-sugo"' not in html:
-        raise ValueError('Missing skill')
+        # Special units may have stats with no Sugowaza card at all.
+        race=field(r'<dt>種族</dt>.*?<dd>(.*?)</dd>')
+        attribute=field(r'<dt>属性</dt>.*?<dd>(.*?)</dd>')
+        if not (race or attribute):
+            raise ValueError('Unrecognized detail page')
+        return dict(attribute=attribute,race=race,conditions=[],effects=[],checked=int(time.time()))
     # Some cards list effects without a trigger. Keep the trigger unknown.
     headings=[plain(h) for h in re.findall(r'<li class="tab-btn[^"]*"[^>]*>(.*?)</li>',card,re.S)]
     effects=[]
@@ -80,7 +85,7 @@ def main():
         uid=str(int(item['id']))
         units[uid]={**cache.get(uid,{}),**basic,'id':uid,**{k:item.get(k) for k in
             ['thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
-    missing=[k for k,u in units.items() if 'conditions' not in u or not u.get('effects')]
+    missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u]
     # Revisit a bounded batch of older cards on each update.
     stale=sorted((k for k,u in units.items() if k not in missing and time.time()-u.get('checked',0)>30*86400),
                  key=lambda k:units[k].get('checked',0))

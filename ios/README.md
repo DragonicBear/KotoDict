@@ -4,17 +4,25 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 
 ## Using the companion
 
-- **Battle** accepts seven tiles. Enter fixed letters, leaving one to four empty. Tap a hand slot and choose from the active deck, owned units or all units without leaving Battle. A–D searches the hand. Full Deck combines the active roster with A–D, even if a hand unit was picked outside the roster. It ranks moves by hand count first and then by the chosen score. A–D mark the current hand and #1–#12 identify the other roster slots. A unit can be used once. The picker excludes all four selected units.
+- **Battle** accepts seven tiles. Enter fixed letters, leaving one to four empty. Tap a hand slot and choose from the active deck, owned units or all units without leaving Battle. A–D searches the hand and any selected Search swap. Full Deck combines the active roster with A–D, even if a hand unit was picked outside the roster. It ranks moves by hand count first and then by the chosen score. A–D mark the current hand and #1–#12 identify the other roster slots. A unit can be used once. The picker excludes all four selected units.
 - **Battle results** show the themes of all words spanning each unit’s tile. Tap a word to see its themes and highlight its tiles. Tap the same word again to dismiss it.
 - **Scan screenshot** accepts a selected picture or an image copied from Photos. The scanner estimates the row from the seven tile rims. Adjust the sliders if needed. It isolates kana, checks for empty circles, and uses Apple Vision plus local font matching. Review and correct the editable letters before applying. Japanese Vision support requires iOS 16 or later.
 - **Gimmick** buttons under each tile offer placement hazards for empty spaces and blocks for fixed letters. Changing between a fixed and empty tile clears an incompatible gimmick.
 - **Quest boards** stores multiple layouts per quest. Create a quest with the first board, enter the next layout, then tap Add current board. Tap a saved layout to switch. Update and delete require a second tap. Deleting the last board removes the quest. Older single-board presets migrate to one board. Board changes restore kana, compatible gimmicks and weakness while keeping the current roster, hand and ranking.
-- **Units** searches by name, reading, kana or skill and filters by owned status, deck, element, race and ability. Expand a card for the Japanese source text. Deselect locked letters. An asterisk marks kana with an unlock requirement. Special Copy and Change letters are restricted to matching tiles. Blessing triggers are opt-in. Portraits load from Kotodaman DB online. Offline cards show kana.
-- **Deck** manages rosters independently of quest presets and the solver’s kana loadouts. Load a starter or choose New, then add characters from Units. Each tile lists gimmick coverage. Select a member to read passive abilities, mark an unlocked combo blessing, preview a leader skill, set the leader or remove the unit. The skill panel follows the active leader and lists every Charge provider and available cost. Save as new stores an ordered copy on this device. Update active edits the loaded preset, including its name. Loading a different preset asks before discarding unsaved roster changes. The board, current hand, and account-wide unlock choices stay unchanged.
-- The Fire · Copy, Water · Change and Freezing starters each have 12 units with the named gimmick ability. They are examples from the full catalog. Check your collection and unlocks before using them.
+- **Units** searches by name, reading, kana or skill and filters by owned status, deck, element, race, group and ability. The group filter uses the catalog spelling. Text search accepts both 彩々の人 and 彩々のひと. Expand a card for the Japanese source text. Deselect locked letters. An asterisk marks kana with an unlock requirement. Special Copy and Change letters are restricted to matching tiles. Blessing triggers are opt-in. Portraits load from Kotodaman DB online. Offline cards show kana.
+- **Deck** manages rosters independently of quest presets and the solver’s kana loadouts. Load a saved deck or choose New, then add characters from Units. Each tile lists gimmick coverage. Select a member to read passive abilities, mark an unlocked combo blessing, preview a leader skill, set the leader or remove the unit. The skill panel follows the active leader and lists every Charge provider and available cost. Save as new stores an ordered copy on this device. Update active edits the loaded preset, including its name. Loading a different preset asks before discarding unsaved roster changes. The board, current hand, and account-wide unlock choices stay unchanged.
 - **EX skills** counts entries by skill type. Expand a group to see sources, priorities and Japanese effect descriptions. Duplicate counts describe how many copies the deck contains. They do not predict stacking or in-game activation. EX blessings and Charge skills are separate categories. The EX skills, Charge and +Combo filters in Units can be combined.
 - **Deck analysis** shows repeated letters, gimmick counts and the percentage of top one-tile continuations covered on the current board. Replacement ranking gives three points per shared enabled letter and two per shared ability. Use the owned filter for replacements you have. Exporting transfers ordinary kana to the solver, replacing its twelve slots.
 - **More** includes language, automatic appearance, tap feedback and dictionary status. Skill text stays in Japanese. The solver may still show English in some dynamic messages.
+
+## EX skills in Battle
+
+Battle lists EX providers from the active deck and hand. Expand EX skills to disable unavailable providers. The solver spends at most one EX per result and prefers saving it when the hand count and scores tie. A star marks the affected tile. The result identifies the provider, target and letter. Mark **EX used this turn** after spending any EX. **Next turn** clears this mark and the Search choice. Provider availability stays as set.
+
+- All Letters changes one unit’s kana while retaining its own guards and breakers.
+- Grant All Guards and All Gimmicks protect one unit and give it breaker coverage. The same adjacency and word rules still apply.
+- Search in A–D mode uses only a candidate you select from the offered units. The solver identifies the hand slot to swap. Full Deck already considers all roster members as possible draws.
+- Draw Control and Act Again are shown for reference. The solver does not predict future draws, repeated damage or EX buffs.
 
 ## Scoring limits
 
@@ -37,7 +45,7 @@ git fetch origin ios-catalog
 git show FETCH_HEAD:catalog.json > ios/catalog.json
 ```
 
-The app checks GitHub on startup, reconnect, foreground after a minute and every 15 minutes while active. More also offers a manual check. Each changed file is validated and saved atomically. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
+The app reads bundled and cached dictionaries locally. Only **More → Check for updates** contacts GitHub for new words, characters and catalog data. Each changed file is validated and saved atomically. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
 
 Build on Debian with Python, Pillow, ziglang 0.13.0, fonts-noto-cjk and lld-19. Browser checks also need Playwright and /usr/bin/chromium.
 

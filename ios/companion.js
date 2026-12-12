@@ -7,7 +7,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     const saved=key=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
     const state=Object.assign({
         board:Array(7).fill(''),tiles:Array(7).fill(''),quest:0,fullDeck:false,hand:Array(4).fill(''),
-        rank:'overall',weakness:'',owned:[],presets:[],squad:[],decks:[],activeDeck:-1,lang:'en',auto:false,haptic:true,disabled:{},blessed:[],comboBlessed:[],manualCombo:{},raid:false
+        rank:'overall',weakness:'',owned:[],presets:[],squad:[],decks:[],activeDeck:-1,lang:'en',auto:false,haptic:true,disabled:{},blessed:[],comboBlessed:[],manualCombo:{},raid:false,exUsed:false,exOff:[],searchPick:''
     },saved('kd-battle-1')||{});
     delete state.played;
     state.presets=QuestBoards.migrate(state.presets);
@@ -58,6 +58,20 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     });
     const tileNames=jp?{shield:'シールド',wall:'ウォール',healing:'ヒール',freezing:'フリーズ',smash:'スマッシュ',needle:'トゲ',shock:'ビリビリ',change:'チェンジ',copy:'コピー',weakening:'弱体',balloon:'バルーン',landmine:'地雷',laserLeft:'レーザー ←',laserRight:'レーザー →',laserBoth:'レーザー ↔'}:
         {...types,healing:'Heal',laserLeft:'Laser ←',laserRight:'Laser →',laserBoth:'Laser ↔'};
+    function exProviders(){
+        const kinds={'全文字付与':'letters','全ギミック対応':'guard','全ギミック付与':'guard','サーチ':'search'};
+        return [...new Set([...state.squad,...state.hand])].flatMap(id=>{
+            const u=byId.get(id);
+            return (u?.ex||[]).map((skill,i)=>({key:id+'-'+i,unit:u,skill,kind:kinds[skill.kind]}));
+        });
+    }
+    function enabledEX(){
+        const ex={};
+        if(!state.exUsed)for(const provider of exProviders()){
+            if(provider.kind&&!state.exOff.includes(provider.key)&&!ex[provider.kind])ex[provider.kind]=provider;
+        }
+        return ex;
+    }
     function battle(){
         const ranks={overall:t('Balanced','総合'),combo:t('Combos','コンボ'),sugo:'すごわざ',weak:t('Weakness','弱点'),longest:t('Longest word','文字数'),hit:t('Gimmick hits','ギミック対応')};
         content.innerHTML=`<section class="panel">
@@ -79,11 +93,38 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         <div class="hand"></div><div id="handPicker"></div>
         <div class="row"><button class="grow" id="handOnly">A–D</button><button class="grow" id="deckMode">${t('Full deck','全デッキ')} · ${roster().length}</button></div>
         <small id="sourceNote"></small>
+        <div id="turnEX"></div>
         <label class="row" hidden id="raidRow"><input type="checkbox" id="raid" ${state.raid?'checked':''}>
         ${t('Apply raid bonuses (大討伐)','大討伐の追加コンボを適用')}</label>
         <div class="row"><select aria-label="Rank" class="grow" id="rank">${options(ranks,state.rank)}</select><button class="cta" id="solve">${t('Find moves','候補を検索')}</button></div></section>
         <div class="moves-summary" id="moves" aria-live="polite"></div>`;
         let editing=-1;
+        function turnEX(){
+            const box=$('#turnEX'),providers=exProviders();
+            if(!providers.length){box.replaceChildren();return}
+            const opened=box.querySelector('details')?.open;
+            const candidates=roster().filter(u=>!state.hand.includes(u.id));
+            const search=enabledEX().search&&!state.fullDeck&&candidates.length&&state.hand.some(Boolean);
+            box.innerHTML=`<div class="row spread"><label class="row"><input id="exUsed" type="checkbox" ${state.exUsed?'checked':''}>
+                ${t('EX used this turn','このターンのEX使用済み')}</label>
+                <button id="nextTurn">${t('Next turn','次のターン')}</button></div>
+                <details ${opened?'open':''}><summary>${t('EX skills','EXスキル')} · ${state.exUsed?t('Used','使用済み'):providers.filter(p=>p.kind&&!state.exOff.includes(p.key)).length}</summary>
+                <small>${t('Enable available skills. Each move can use one EX on one unit.','使用可能なスキルを選択。1ターンに1体、EXは1回まで。')}</small>
+                ${providers.map(({key,unit,skill,kind})=>`<label class="row">${kind?`<input type="checkbox" data-provider="${esc(key)}" ${state.exOff.includes(key)?'':'checked'}>`:''}
+                <span class="grow">${esc(DeckTools.exName(skill.kind,jp))} · ${esc(unit.name)}
+                ${kind?'':`<small>${t('No change to legal placements','配置への影響なし')}</small>`}</span></label>`).join('')}
+                ${providers.some(p=>p.kind==='search')?`<small>${t('In A–D mode, choose a Search candidate shown in game. Full Deck already includes all candidates.','手札モードでゲーム内のサーチ候補を指定。全デッキでは全候補を含みます。')}</small>`:''}</details>
+                ${search?`<select id="searchPick" aria-label="EX Search">${option('',t('Search · no swap','サーチ・交換なし'))+candidates.map(u=>option(u.id,u.name,state.searchPick)).join('')}</select>`:''}`;
+            $('#exUsed').onchange=e=>{state.exUsed=e.target.checked;change();turnEX()};
+            go('nextTurn',()=>{state.exUsed=false;state.searchPick='';change();turnEX()});
+            all('[data-provider]').forEach(el=>el.onchange=()=>{
+                const key=el.dataset.provider;
+                state.exOff=state.exOff.filter(k=>k!==key);
+                if(!el.checked)state.exOff.push(key);
+                change();turnEX();
+            });
+            if($('#searchPick'))$('#searchPick').onchange=e=>{state.searchPick=e.target.value;change()};
+        }
         $('#raid').onchange=()=>{state.raid=$('#raid').checked;change()};
         function change(){
             revision++;save();$('#moves').replaceChildren();
@@ -190,7 +231,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
               <select aria-label="Unit list" id="handScope">${options({deck:t('My deck','デッキ'),all:t('All units','全キャラ'),owned:t('Owned','所持')},roster().length?'deck':'all')}</select>
               <div id="handList"></div>`;
             const select=id=>{
-                state.hand[i]=id;
+                state.hand[i]=id;state.searchPick='';turnEX();
                 change();pick(-1);
             };
             function list(){
@@ -207,14 +248,14 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             picker.scrollIntoView({block:'nearest'});
         }
         function mode(full){
-            state.fullDeck=full;
+            state.fullDeck=full;turnEX();
             $('#handOnly').setAttribute('aria-pressed',!full);
             $('#deckMode').setAttribute('aria-pressed',full);
-            $('#sourceNote').textContent=full?t('Searches A–D plus the active deck. Moves using more of A–D come first. # marks other deck slots.','手札 A〜D とデッキを検索。手札の多い順に表示。# は手札以外のデッキ位置。'):t('Uses only your current hand.','手札のみ使用します。');
+            $('#sourceNote').textContent=full?t('Searches A–D plus the active deck. Moves using more of A–D come first. # marks other deck slots.','手札 A〜D とデッキを検索。手札の多い順に表示。# は手札以外のデッキ位置。'):t('Uses A–D and any selected Search swap.','手札と指定したサーチ候補を使用します。');
             change();
         }
         go('handOnly',()=>mode(false));go('deckMode',()=>mode(true));
-        go('clearHand',()=>{state.hand.fill('');pick(-1);change()});
+        go('clearHand',()=>{state.hand.fill('');state.searchPick='';turnEX();pick(-1);change()});
         go('solve',solve);
         renderHand();mode(state.fullDeck);
     }
@@ -229,20 +270,23 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             out.replaceChildren();return;
         }
         const full=state.fullDeck;
-        const hand=battlePool().map(id=>{
+        const ex=enabledEX();
+        const search=ex.search&&$('#searchPick')?.value;
+        const pool=search?[...state.hand,search]:battlePool();
+        const hand=pool.map(id=>{
             const u=byId.get(id);
-            return u&&{...u,hiragana:available(u),handSlot:state.hand.indexOf(id),comboBonus:comboBonus(u),
+            return u&&{...u,searchOnly:id===search,hiragana:available(u),handSlot:state.hand.indexOf(id),comboBonus:comboBonus(u),
                 conditions:u.conditions?.map(c=>state.blessed.includes(id)?c.replace(/※祝福で解放[（(]pt[:：]\d+[)）]$/,''):c)};
         });
-        const tag=i=>hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]:'#'+(i+1);
+        const tag=i=>hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]:'#'+(state.squad.indexOf(hand[i].id)+1);
         const count=state.board.filter(x=>!x).length;
         const hint=msg=>{out.innerHTML='<p class="panel">'+esc(msg)+'</p>'};
         if(count<1||count>4) return hint(t('Leave one to four blank tiles.','空きマスは1〜4個です。'));
-        if(hand.filter(Boolean).length<count) return hint(full?t('Add more units in Deck.','デッキにキャラを追加してください。'):t('Choose one hand unit for each empty tile.','空きマスの数だけ手札を選択してください。'));
+        if((full?hand:hand.slice(0,4)).filter(Boolean).length<count) return hint(full?t('Add more units in Deck.','デッキにキャラを追加してください。'):t('Choose one hand unit for each empty tile.','空きマスの数だけ手札を選択してください。'));
         const run=++revision;
         $('#solve').dataset.busy='yes';$('#solve').textContent=t('Stop','停止');
         hint(t('Checking placements…','計算中…'));
-        const moves=await BattleEngine.solve({...state,hand,find,map,cancel:()=>revision!==run});
+        const moves=await BattleEngine.solve({...state,hand,ex,find,map,cancel:()=>revision!==run});
         if(revision!==run) return;
         delete $('#solve').dataset.busy;$('#solve').textContent=t('Find moves','候補を検索');
         if(out.getBoundingClientRect().top>window.innerHeight*.58)out.scrollIntoView({block:'start'});
@@ -254,13 +298,22 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             hint(t('No matching move. Check the hand and tile requirements.','候補なし。手札とギミックを確認してください。'));
             out.insertAdjacentHTML('beforeend',guide);return;
         }
+        function exNote(use,slots,holes,text){
+            if(!use)return '';
+            const provider=ex[use.kind],id=slots[holes.indexOf(use.pos)];
+            const swap=use.kind==='search'?state.hand.findIndex((uid,i)=>uid&&!slots.includes(i)):-1;
+            const action=swap>=0?t('Swap ','交換 ')+'ABCD'[swap]+' → ':t('Tile ','マス ')+(use.pos+1)+' · ';
+            return `<p class="ex-note"><b>EX · ${esc(DeckTools.exName(provider.skill.kind,jp))}</b> · ${esc(provider.unit.name)}
+                <br>${action}${tag(id)} ${esc(hand[id].name)} → ${esc(text[use.pos])}</p>`;
+        }
         out.innerHTML=`<p class="hint">${t('Tap a word to highlight it, then tap again to clear. Hits do not guarantee a break. Adjacent Freeze units need the block cleared to act. ? means check manually.','タップで位置を確認、再タップで解除。破壊は耐久次第。隣接キャラはフリーズ破壊後に行動可能。? は要確認。')}</p>
-        <div class="cards">${moves.map(({text,holes,slots,score,words,hits,skills:triggers},n)=>`<article class="panel">
+        <div class="cards">${moves.map(({text,holes,slots,score,words,hits,ex:use,skills:triggers},n)=>`<article class="panel">
         <div class="row spread"><strong>#${n+1}　${score.combo} ${t('combo','コンボ')}</strong><b class="tags">すごわざ × ${score.sugo}</b></div>
         <small class="origin">${score.fromHand}/${holes.length} ${t('from hand','手札')} · ${words.length} ${t('words','語')} + ${score.combo-words.length} ${t('bonus','追加')}</small>
+        ${exNote(use,slots,holes,text)}
         <div class="seven">${[...text].map((c,i)=>{
             const j=holes.indexOf(i);
-            return `<span class="${j>=0?'mine':''}">${esc(c)}<small>${j>=0?tag(slots[j]):'·'}</small></span>`;
+            return `<span class="${j>=0?'mine':''}">${esc(c)}<small>${j>=0?tag(slots[j])+(use?.pos===i?'★':''):'·'}</small></span>`;
         }).join('')}</div>
         ${holes.map((p,j)=>{
             const id=slots[j],unit=hand[id],held=unit.handSlot>=0;
@@ -346,11 +399,10 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         const team=roster();
         const active=state.decks[state.activeDeck];
         const summary=DeckTools.exSummary(team);
-        const samples=DeckTools.starters.map((u,i)=>option('starter'+i,jp?u.ja:u.name)).join('');
         const dirty=JSON.stringify(state.squad)!==JSON.stringify(active?.ids||[]);
         content.innerHTML=`<section class="panel">
           <div class="row spread"><h2>${t('Deck presets','デッキプリセット')}</h2><button id="newDeck">${t('New','新規')}</button></div>
-          <div class="row"><select aria-label="Deck preset" class="grow" id="selectDeck">${option('',t('Choose preset','デッキ選択'))}<optgroup label="${t('Starter decks','サンプル')}">${samples}</optgroup><optgroup label="${t('Saved decks','保存済み')}">${state.decks.map((x,i)=>option(i,x.name,state.activeDeck)).join('')}</optgroup></select>
+          <div class="row"><select aria-label="Deck preset" class="grow" id="selectDeck">${option('',t('Choose preset','デッキ選択'))}${state.decks.map((x,i)=>option(i,x.name,state.activeDeck)).join('')}</select>
           <button id="loadPreset">${t('Load','読込')}</button><button id="removePreset">${t('Delete','削除')}</button></div>
           <input id="presetTitle" maxlength="48" aria-label="Deck name" placeholder="${t('Deck name','デッキ名')}" value="${esc(active?.name||'')}">
           <div class="row"><button id="savePreset" class="cta grow">${t('Save as new','新規保存')}</button><button class="grow" id="updatePreset" ${active?'':'disabled'}>${t('Update active','上書き')}</button></div>
@@ -382,7 +434,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         notice.textContent=(active?active.name:t('New deck','新規デッキ'))+(dirty?t(' · Unsaved changes',' · 未保存'):'');
         select.onchange=()=>{
             $('#loadPreset').disabled=select.value==='';
-            $('#removePreset').disabled=select.value===''||select.value.startsWith('starter');
+            $('#removePreset').disabled=select.value==='';
             $('#decision').replaceChildren();
         };
         select.onchange();
@@ -392,8 +444,8 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             go('accept',action);
             go('cancel',()=>box.replaceChildren());
         }
-        function load(i,starter){
-            const preset=starter||state.decks[i];
+        function load(i){
+            const preset=state.decks[i];
             if(preset?.ids.some(id=>!byId.has(id))){
                 notice.textContent=t('Some units are missing. Check for data updates.','不足キャラがあります。データを更新してください。');return;
             }
@@ -401,19 +453,12 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 state.activeDeck=i;
                 state.squad=preset?preset.ids.slice():[];
                 save();deckPage();
-                if(starter) {
-                    $('#presetTitle').value=jp?starter.ja:starter.name;
-                    $('#deckNotice').textContent=t('Starter deck loaded. Save a copy to keep edits.','サンプルを読み込みました。新規保存でコピーします。');
-                }
             };
             if(dirty)ask(t('Discard unsaved roster changes?','未保存の編成変更を破棄しますか？'),apply);
             else apply();
         }
         go('newDeck',()=>load(-1));
-        go('loadPreset',()=>{
-            if(select.value.startsWith('starter'))load(-1,DeckTools.starters[Number(select.value.slice(7))]);
-            else load(Number(select.value));
-        });
+        go('loadPreset',()=>load(Number(select.value)));
         go('removePreset',()=>{
             const i=Number(select.value);
             ask(t('Delete preset ','プリセットを削除 ')+state.decks[i].name+'?',()=>{
@@ -496,13 +541,16 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     function library(){
         const title=t('Encyclopedia','キャラ図鑑');
         const choices='all';
+        const groups=[...new Set(units.flatMap(u=>u.group_jp||[]))].sort((a,b)=>a.localeCompare(b,'ja'));
+        const groupKey=s=>s.normalize('NFKC').replace(/彩々の人/g,'彩々のひと');
         content.innerHTML=`<section class="panel">
         <div class="row spread"><h2>${title}</h2><small>${units.length} ${t('units','体')}</small></div>
-        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, romaji, kana or skill','名前・読み・文字・すごわざ')}">
+        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, kana, group or skill','名前・読み・文字・グループ・すごわざ')}">
         <div class="row"><select id="scope" class="grow" aria-label="Collection">${options({all:t('All units','すべて'),owned:t('Owned','所持'),squad:t('Battle deck','デッキ')},choices)}</select>
         <select id="trait" class="grow" aria-label="Ability">${options({'':t('Any ability','全特性'),...types})}</select></div>
         <div class="row"><select id="element" class="grow" aria-label="Element">${option('',t('Element','属性'))+[...new Set(units.map(u=>u.attribute).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select>
         <select id="race" class="grow" aria-label="Species">${option('',t('Race','種族'))+[...new Set(units.map(u=>u.race).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select></div>
+        <select id="group" aria-label="${t('Group','グループ')}">${option('',t('All groups','全グループ'))+groups.map(g=>option(g,g)).join('')}</select>
         <div class="row skill-filters">
           <label class="row"><input id="onlyEX" type="checkbox">${t('EX skills','EXスキル')}</label>
           <label class="row"><input id="onlyCharge" type="checkbox">${t('Charge','チャージ')}</label>
@@ -521,13 +569,15 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             const q=$('#unitQuery').value.trim(),reading=kana(q);
             const scope=$('#scope').value,trait=$('#trait').value;
             const el=$('#element').value,race=$('#race').value;
+            const group=$('#group').value,groupQuery=groupKey(q);
             const matches=units.filter(u=>{
+                if(group&&!u.group_jp?.includes(group))return false;
                 if($('#onlyEX').checked&&!u.ex?.length)return false;
                 if($('#onlyCharge').checked&&!u.charge?.length)return false;
                 if($('#onlyCombo').checked&&!u.passiveCombo&&u.blessingCombo!==null&&!u.blessingCombo)return false;
                 if(scope==='owned'&&!state.owned.includes(u.id)||scope==='squad'&&!state.squad.includes(u.id))return false;
                 if(!BattleEngine.guards(u,trait)||el&&u.attribute!==el||race&&u.race!==race||similar===u)return false;
-                return !q||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading)||u.skill?.includes(q)||u.conditions?.some(s=>s.includes(q));
+                return !q||u.group_jp?.some(g=>groupKey(g).includes(groupQuery))||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading)||u.skill?.includes(q)||u.conditions?.some(s=>s.includes(q));
             });
             $('#alike').replaceChildren();
             if(similar){
@@ -552,6 +602,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 <div class="grow">${esc(u.name)}<small>${esc(u.attribute)} ${esc(u.race)}　${esc(u.hiragana)}</small></div></summary>
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
                 <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
+                ${u.group_jp?.length?`<p class="groups"><b>${t('Groups','グループ')}</b> · ${esc(u.group_jp.join(' · '))}</p>`:''}
                 ${comboControls(u)}${abilities(u)}
                 ${u.ex?.length?'<h3>'+t('EX skills','EXスキル')+'</h3>'+u.ex.map(x=>`<p class="rule"><b>${esc(DeckTools.exName(x.kind,jp))} · ${esc(x.name)}</b> ${esc(x.priority)}<br>${esc([x.effect,...x.details].filter(Boolean).join(' '))}</p>`).join(''):''}
                 <h3>すごわざ · ${esc(u.skill||'—')}</h3>
@@ -609,7 +660,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 cards.append(card);
             }
         }
-        for(const el of all('#unitQuery,#trait,#scope,#element,#race,#onlyEX,#onlyCharge,#onlyCombo')) el.oninput=()=>{limit=16;render()};
+        for(const el of all('#unitQuery,#trait,#scope,#element,#race,#group,#onlyEX,#onlyCharge,#onlyCombo')) el.oninput=()=>{limit=16;render()};
         go('next',()=>{limit+=16;render()});
         report();render();
     }
@@ -637,7 +688,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         <section class="panel"><h2>${t('Offline data','オフラインデータ')}</h2>
         <p>${words.length.toLocaleString()} ${t('words','語')} · ${characters.length} ${t('dictionary units','辞書キャラ')}</p>
         <p>${units.filter(u=>u.conditions?.length).length} / ${units.length} ${t('units with Sugowaza rules','すごわざ条件収録')}</p>
-        <p class="hint">${t('Last successful check','最終確認')} · ${status?new Date(status).toLocaleString():t('Not checked yet','未確認')}</p>
+        <p class="hint">${t('Manual updates only','手動更新のみ')} · ${t('Last successful check','最終確認')} · ${status?new Date(status).toLocaleString():t('Not checked yet','未確認')}</p>
         <button id="checkSync">${t('Check for updates','更新を確認')}</button><p class="hint" id="syncResult"></p></section>
         <section class="panel"><h2>${t('How moves are ranked','候補の計算方法')}</h2>
         <p>${t('Balanced = combos + twice the number of Sugowaza and weakness matches + covered gimmick tiles. This is a planning score, not damage.','総合点＝コンボ数＋（すごわざ数＋弱点語数）×2＋ギミック対応マス数。ダメージ予測ではありません。')}</p>

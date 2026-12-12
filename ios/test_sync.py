@@ -44,6 +44,15 @@ with sync_playwright() as p:
     assert page.evaluate("KotoCatalog.some(u=>u.charge?.length&&u.leader&&u.traits?.length&&u.blessingCombo)")
     assert page.evaluate("KotoCatalog.some(u=>u.passiveCombo)")
     context.set_offline(False)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(400)
+    assert not requests
+    page.reload()
+    page.wait_for_selector('#mainContent')
+    page.wait_for_timeout(400)
+    assert not requests
+    page.click('[data-page=more]')
+    page.click('#checkSync')
     page.wait_for_function("!KotoSync || document.querySelector('.app-header').nextElementSibling.hidden===false")
     for _ in range(100):
         if len(saved)==3 and not saved["catalog"].startswith("0"*40): break
@@ -58,9 +67,12 @@ with sync_playwright() as p:
     files['catalog']='[{}]'
     requests.clear()
     context.set_offline(False)
+    page.click('[data-page=more]')
+    assert not requests
+    page.click('#checkSync')
     for _ in range(100):
         if len(requests)>=5: break
         page.wait_for_timeout(100)
     page.wait_for_timeout(500)
     assert len(requests)==5 and saved==before and not errors, (requests,errors)
-    print('Offline startup, reconnect, full data sync, offline reload and invalid update checks passed')
+    print('Offline startup, reconnect, manual-only sync, offline reload and invalid update checks passed')

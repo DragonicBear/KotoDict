@@ -121,7 +121,16 @@ with sync_playwright() as p:
     tab('deck')
     a.fill('#presetTitle','First deck')
     a.click('#savePreset')
-    a.select_option('#selectDeck','starter1')
+    assert a.locator('#selectDeck option').count()==2
+    a.evaluate('''()=>{
+        const state=JSON.parse(localStorage.getItem('kd-battle-1'));
+        state.decks.push({name:'Water',ids:'1820 1709 2769 3927 4160 4173 4387 4479 4565 4584 4596 4607'.split(' ')},
+            {name:'Charge',ids:['1827','2015','1837']});
+        localStorage.setItem('kd-battle-1',JSON.stringify(state));
+    }''')
+    a.reload()
+    tab('deck')
+    a.select_option('#selectDeck','1')
     a.click('#loadPreset')
     assert a.locator('.deck-piece').count()==12
     assert 'Leader skill · アズール' in a.inner_text('#deckSkills')
@@ -129,7 +138,6 @@ with sync_playwright() as p:
     assert 'Search × 2' in a.inner_text('#deckEX')
     a.click('.ex-type summary')
     assert 'アズール' in a.inner_text('#deckEX')
-    a.click('#savePreset')
     a.click('[data-member="1"]')
     a.click('#promote')
     assert 'Leader skill · イィタル' in a.inner_text('#deckSkills')
@@ -148,8 +156,16 @@ with sync_playwright() as p:
     a.click('#loadPreset')
     a.click('#removePreset')
     a.click('#accept')
-    assert a.locator('#selectDeck option').count()==5
+    assert a.locator('#selectDeck option').count()==3
     tab('units')
+    a.select_option('#group','彩々のひと')
+    group_count=a.inner_text('#matchCount')
+    a.locator('.unit-card summary').first.click()
+    assert '彩々のひと' in a.locator('.groups').first.inner_text()
+    a.select_option('#group','')
+    a.fill('#unitQuery','彩々の人')
+    assert a.inner_text('#matchCount')==group_count
+    a.fill('#unitQuery','')
     a.check('#onlyEX')
     assert a.eval_on_selector('#onlyEX', '''el=>{
         const s=getComputedStyle(el);
@@ -174,8 +190,14 @@ with sync_playwright() as p:
     a.wait_for_selector('#moves article')
     assert a.locator('#moves article .mine small').first.inner_text().startswith('#')
     assert a.locator('.source').first.inner_text().startswith('Deck #')
+    a.click('#handOnly')
+    a.select_option('#searchPick','1820')
+    a.click('#solve')
+    assert 'Swap A' in a.locator('.ex-note').first.inner_text()
+    a.click('#nextTurn')
+    assert a.input_value('#searchPick')==''
     tab('deck')
-    a.select_option('#selectDeck','starter2')
+    a.select_option('#selectDeck','1')
     a.click('#loadPreset')
     if a.locator('#accept').count():a.click('#accept')
     assert '必要チャージ' in a.inner_text('#deckSkills')
@@ -195,6 +217,33 @@ with sync_playwright() as p:
     a.locator('.combo-unlock').first.uncheck()
     tab('deck')
     assert 'Blessing +1' in a.inner_text('[data-member="1"]')
+    tab('battle')
+    a.click('#handOnly')
+    a.click('#solve')
+    assert 'All Gimmicks' in a.locator('.ex-note').first.inner_text()
+    a.check('#exUsed')
+    assert not a.locator('#moves article').count()
+    a.click('#solve')
+    assert 'No matching move' in a.inner_text('#moves')
+    tab('deck')
+    tab('battle')
+    assert a.is_checked('#exUsed')
+    a.click('#nextTurn')
+    assert not a.is_checked('#exUsed')
+    a.click('#turnEX summary')
+    a.uncheck('[data-provider="1827-0"]')
+    a.click('#solve')
+    assert 'No matching move' in a.inner_text('#moves')
+    a.click('[data-slot="1"]')
+    a.click('[data-unit="1837"]')
+    a.click('[data-tile="0"]')
+    a.select_option('[data-cell="0"]','copy')
+    a.click('#solve')
+    assert 'All Letters' in a.locator('.ex-note').first.inner_text()
+    assert 'B ましろ' in a.locator('.ex-note').first.inner_text()
+    for width in [320,390,768]:
+        a.set_viewport_size({'width':width,'height':844})
+        no_overflow()
     tab('more')
     a.check('#auto')
     a.emulate_media(color_scheme='dark')

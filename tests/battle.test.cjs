@@ -147,3 +147,30 @@ test('a hand-heavy spelling found after the result cutoff still wins',async()=>{
     assert.deepEqual(results.slice(0,2).map(m=>m.score.fromHand),[2,2]);
     assert.ok(results.slice(2).every(m=>m.score.fromHand===1));
 });
+test('All Letters selects the native Copy guard and cannot grant protection too',async()=>{
+    const hand=[{hiragana:'む'},{hiragana:'め',gimmick_en:['copy']}];
+    const params={...opts,tiles:['copy'],hand,ex:{letters:true}};
+    const [move]=await solve(params);
+    assert.deepEqual(move.ex,{kind:'letters',pos:0});
+    assert.deepEqual(move.slots,[1]);
+    assert.deepEqual(await solve({...params,hand:hand.slice(0,1),ex:{letters:true,guard:true}}),[]);
+    assert.deepEqual(await solve({...params,ex:{}}),[]);
+});
+test('grant guards protects one unit, including adjacent breakers, without changing its kana',async()=>{
+    const hand=[{hiragana:'あ'},{hiragana:'か'}],ex={guard:true};
+    const [move]=await solve({...opts,tiles:['change','shield'],hand,ex});
+    assert.deepEqual(move.ex,{kind:'guard',pos:0});
+    assert.equal(move.score.hit,3);
+    const [block]=await solve({...opts,tiles:['','shield'],hand,ex});
+    assert.equal(block.ex.kind,'guard');
+    const board=['','い','','い','み','み','み'];
+    assert.deepEqual(await solve({...opts,board,tiles:['change','','copy'],hand,ex}),[]);
+    assert.deepEqual(await solve({...opts,board,hand:[{hiragana:'め'},{hiragana:'む'}],ex:{letters:true},map:new Map([['あいかい',[]]])}),[]);
+});
+test('natural solutions win ties and a revealed Search candidate cannot also use a guard EX',async()=>{
+    const hand=[{hiragana:'あ',searchOnly:true},{hiragana:'む'}];
+    const ex={search:true,guard:true};
+    assert.equal((await solve({...opts,hand,ex}))[0].ex.kind,'search');
+    assert.deepEqual(await solve({...opts,hand,ex,tiles:['copy']}),[]);
+    assert.equal((await solve({...opts,ex:{letters:true,guard:true}}))[0].ex,null);
+});

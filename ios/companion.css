@@ -126,3 +126,9 @@ body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2
 #companion .word-info:not(:empty) { margin-top:8px; color:var(--blue) }
 #companion .skill-filters { justify-content:space-between; gap:6px; font-size:13px }
 #companion .skill-filters label { margin:0; gap:5px }
+#companion #turnEX:not(:empty) { border-top:1px solid var(--line); margin-top:10px; padding-top:6px }
+#companion #turnEX .row { margin:3px 0; overflow-wrap:anywhere }
+#companion #turnEX summary { color:var(--blue) }
+#companion #searchPick { margin-top:7px }
+#companion .ex-note { background:var(--field); padding:8px 10px; border-radius:11px; font-size:13px }
+#companion .ex-note b { color:var(--blue) }

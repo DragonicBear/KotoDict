@@ -50,7 +50,7 @@ const KotoSync = (() => {
                 versions[key] = saved.slice(0, 40);
             }
         } catch (_) { /* Keep the bundled copy. */ }
-        if (++loaded === 3) setTimeout(check, 0);
+        loaded++;
         return rows;
     }
 
@@ -83,7 +83,7 @@ const KotoSync = (() => {
         notice.hidden = false;
     }
 
-    let loaded = 0, busy = false, last = 0;
+    let loaded = 0, busy = false;
     const notice = document.createElement('button');
     notice.hidden = true;
     notice.textContent = 'Dictionary updated · Reload to apply';
@@ -92,7 +92,6 @@ const KotoSync = (() => {
     async function check() {
         if (busy || loaded !== 3 || document.hidden || !navigator.onLine) return;
         busy = true;
-        last = Date.now();
         try {
             const {tree} = JSON.parse(await get('https://api.github.com/repos/' + repo + '/git/trees/main'));
             const results=await Promise.allSettled([
@@ -103,11 +102,8 @@ const KotoSync = (() => {
             if(results.some(r=>r.status!=='fulfilled'))return false;
             try{localStorage.setItem('kd-sync',JSON.stringify(Date.now()))}catch{}
             return true;
-        } catch (_) { /* Retry on reconnect or next check. */ }
+        } catch (_) { return false; }
         finally { busy = false; }
     }
-    window.addEventListener('online', check);
-    document.addEventListener('visibilitychange', () => { if (Date.now()-last > 60000) check(); });
-    setInterval(check, 15 * 60000);
     return {load,check};
 })();

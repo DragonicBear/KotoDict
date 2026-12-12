@@ -130,30 +130,44 @@ const BattleEngine = (() => {
     }
     // Search each distinct spelling once. Then match the kana to unique cards.
     // This avoids re-running dictionary lookup for interchangeable deck members.
-    async function solve({board,hand,tiles=[],rank,weakness,find,map,cancel=()=>false}){
+    async function solve({board,hand,tiles=[],rank,weakness,find,map,ex={},cancel=()=>false}){
         const holes=board.flatMap((x,i)=>x?[]:[i]);
         if(!holes.length||holes.length>4||tiles.some((g,i)=>g&&!options(board[i]).includes(g)))return [];
         const inHand=hand.map(u=>Number(u?.handSlot>=0));
         const bonus=hand.map(u=>u?.comboBonus||0);
+        // A choice has an ordinary pool and a pool that spends the turn's EX.
+        // Order ordinary kana first so early results set a useful cutoff.
+        const alphabet=new Set();
+        if(ex.letters)for(const word of map.keys())for(const c of word)if(kana.test(c))alphabet.add(c);
         const choices=holes.map(p=>{
             const pool=new Map();
-            hand.forEach((u,j)=>{
-                if(!u||!guards(u,tiles[p]))return;
-                for(const c of new Set(u.hiragana)){
-                    if(!kana.test(c)||!allowed(u,c,tiles[p]))continue;
-                    if(!pool.has(c))pool.set(c,[]);
-                    pool.get(c).push(j);
+            function add(c,id,kind){
+                if(!pool.has(c))pool.set(c,[]);
+                pool.get(c).push({id,kind});
+            }
+            hand.forEach((u,id)=>{
+                if(!u)return;
+                const safe=guards(u,tiles[p]);
+                const natural=new Set([...u.hiragana].filter(c=>kana.test(c)&&allowed(u,c,tiles[p])));
+                if(u.searchOnly){
+                    if(safe&&ex.search)for(const c of natural)add(c,id,'search');
+                    return;
                 }
+                if(safe||ex.guard)for(const c of natural)add(c,id,safe?null:'guard');
+                if(safe&&ex.letters)for(const c of alphabet)if(!natural.has(c))add(c,id,'letters');
             });
-            return [...pool].map(([letter,ids])=>{
-                ids.sort((a,b)=>inHand[b]-inHand[a]||bonus[b]-bonus[a]);
-                return [letter,{ids,fromHand:inHand[ids[0]],bonus:Math.max(...ids.map(id=>bonus[id]))}];
-            });
+            return [...pool].map(([letter,entries])=>{
+                entries.sort((a,b)=>Number(!!a.kind)-Number(!!b.kind)||inHand[b.id]-inHand[a.id]||bonus[b.id]-bonus[a.id]);
+                const ordinary=entries.filter(x=>!x.kind);
+                return [letter,{entries,forced:!ordinary.length,
+                    held:ordinary.some(x=>inHand[x.id]),canHold:entries.some(x=>inHand[x.id]),
+                    bonus:Math.max(...entries.map(x=>bonus[x.id]))}];
+            }).sort((a,b)=>Number(a[1].forced)-Number(b[1].forced));
         });
         if(choices.some(c=>!c.length))return [];
         const results=[],cells=board.slice(),slotPools=[],assigned=[],skills=[];
-        const compare=(a,b)=>b.score.fromHand-a.score.fromHand||b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit;
-        const indexed=hand.length>4?indexSpans(board,holes,choices,tiles,map):null;
+        const compare=(a,b)=>b.score.fromHand-a.score.fromHand||b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit||Number(!!a.ex)-Number(!!b.ex);
+        const indexed=hand.length>4||ex.letters?indexSpans(board,holes,choices,tiles,map):null;
         const partial=[];
         let cutoff;
         function evaluate(){
@@ -167,8 +181,13 @@ const BattleEngine = (() => {
             }
             if(cutoff){
                 // Optimistic bounds allow duplicate cards and all triggers.
-                let fromHand=0,combo=base;
-                for(const slot of slotPools){fromHand+=slot.fromHand;combo+=slot.bonus}
+                let fromHand=0,combo=base,upgrade=0;
+                for(const slot of slotPools){
+                    if(slot.held)fromHand++;
+                    else if(slot.canHold)upgrade=1;
+                    combo+=slot.bonus;
+                }
+                fromHand+=upgrade;
                 const hit=tiles.reduce((n,g)=>n+(!g?0:blocks.includes(g)||g==='shock'?base:g==='laserBoth'?2:1),0);
                 const sugo=holes.length;
                 const score={fromHand,combo,longest,weak,hit,sugo,overall:combo+2*sugo+2*weak+hit};
@@ -176,26 +195,43 @@ const BattleEngine = (() => {
             }
             const plan=analyze(board,tiles,holes,words);
             if(!plan)return;
-            const pool=slotPools.map(({ids},i)=>ids.filter(id=>{
-                for(const g of plan.required[i])if(!guards(hand[id],g))return false;
-                return true;
-            }));
-            if(pool.some(row=>!row.length))return;
             const participating=holes.map(p=>words.some(w=>covers(w,p)));
+            const pool=slotPools.map(({entries},i)=>{
+                const row=[];
+                for(const entry of entries){
+                    if(entry.kind==='letters'&&!participating[i])continue;
+                    let needsGuard=false;
+                    for(const g of plan.required[i])if(!guards(hand[entry.id],g))needsGuard=true;
+                    if(!needsGuard||entry.kind==='guard')row.push(entry);
+                    else if(!entry.kind&&ex.guard)row.push({id:entry.id,kind:'guard'});
+                }
+                return row;
+            });
+            if(pool.some(row=>!row.length))return;
             let best;
-            function assign(i,mask,fromHand,combo){
+            function assign(i,mask,fromHand,combo,use){
                 if(best&&fromHand+holes.length-i<best.score.fromHand)return;
                 if(i<holes.length){
-                    for(const id of pool[i]){
-                        if(mask&(1<<id))continue;
+                    for(const {id,kind} of pool[i]){
+                        if((mask&(1<<id))||(use&&kind))continue;
                         assigned[i]=id;
-                        assign(i+1,mask|(1<<id),fromHand+inHand[id],combo+(participating[i]?bonus[id]:0));
+                        assign(i+1,mask|(1<<id),fromHand+inHand[id],combo+(participating[i]?bonus[id]:0),
+                            kind?{kind,pos:holes[i]}:use);
                     }
                     return;
                 }
+                scoreMove(fromHand,combo,use);
+                if(!use&&ex.guard&&plan.breakers.length){
+                    for(const [j,p] of holes.entries()){
+                        if(plan.breakers.some(b=>b.near.some(x=>x.i===j)&&!guards(hand[assigned[j]],b.kind)))
+                            scoreMove(fromHand,combo,{kind:'guard',pos:p});
+                    }
+                }
+            }
+            function scoreMove(fromHand,combo,use){
                 const hits=plan.hits.slice();
                 for(const {kind,pos,near,touching} of plan.breakers){
-                    const via=near.filter(x=>guards(hand[assigned[x.i]],kind)).map(x=>x.p);
+                    const via=near.filter(x=>(use?.kind==='guard'&&use.pos===x.p)||guards(hand[assigned[x.i]],kind)).map(x=>x.p);
                     if(!via.length)return;
                     hits.push({pos,kind,via,count:touching.filter(w=>via.some(p=>covers(w,p))).length});
                 }
@@ -207,22 +243,44 @@ const BattleEngine = (() => {
                     if(skills[j])sugo++;
                 }
                 const score={fromHand,combo,weak,longest,sugo,hit,overall:combo+2*sugo+2*weak+hit};
-                if(!best||compare({score},best)<0)
-                    best={text:cells.join(''),words:words.slice(),skills:skills.slice(),score,slots:assigned.slice(),holes,hits};
+                if(!best||compare({score,ex:use},best)<0)
+                    best={ex:use,text:cells.join(''),words:words.slice(),skills:skills.slice(),score,slots:assigned.slice(),holes,hits};
             }
-            assign(0,0,0,base);
+            assign(0,0,0,base,null);
             if(best)results.push(best);
             if(results.length>45){results.sort(compare);results.length=15;cutoff=results[14]}
         }
         const strides=choices.map((_,i)=>choices.slice(i+1).reduce((n,pool)=>n*pool.length,1));
         const total=strides[0]*choices[0].length;
         const sizes=holes.map(()=>0);
+        const forced=holes.map(()=>0),held=holes.map(()=>0),upgrade=holes.map(()=>0);
+        let visited=0;
         let last=Date.now();
-        for(let n=0;n<total;n++){
+        search:for(let n=0;n<total;n++){
+            if(++visited%256===0&&Date.now()-last>=25){
+                await new Promise(r=>setTimeout(r,0));
+                if(cancel())return [];
+                last=Date.now();
+            }
             for(let i=0;i<holes.length;i++){
                 if(n%strides[i])continue;
                 const code=Math.floor(n/strides[i]);
-                const [letter,slot]=choices[i][code%choices[i].length];
+                const digit=code%choices[i].length;
+                const [letter,slot]=choices[i][digit];
+                forced[i]=(i?forced[i-1]:0)+Number(slot.forced);
+                if(forced[i]>1){
+                    // All remaining kana here also need a second EX.
+                    n+=(choices[i].length-digit)*strides[i]-1;
+                    continue search;
+                }
+                // Upper bound for hand-first ranking, even if all later tiles use A–D.
+                held[i]=(i?held[i-1]:0)+Number(slot.held);
+                upgrade[i]=slot.forced?Number(slot.canHold):
+                    Math.max(i?upgrade[i-1]:0,Number(!forced[i]&&slot.canHold&&!slot.held));
+                if(cutoff&&held[i]+upgrade[i]+holes.length-i-1<cutoff.score.fromHand){
+                    n+=strides[i]-1;
+                    continue search;
+                }
                 cells[holes[i]]=letter;
                 slotPools[i]=slot;
                 if(indexed){
@@ -235,11 +293,6 @@ const BattleEngine = (() => {
                 }
             }
             evaluate();
-            if(n%256===0&&Date.now()-last>=25){
-                await new Promise(r=>setTimeout(r,0));
-                if(cancel())return [];
-                last=Date.now();
-            }
         }
         return results.sort(compare).slice(0,15);
     }

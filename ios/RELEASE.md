@@ -1,11 +1,10 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-- Deck shows the current leader’s effects and lists Charge skills with their providers and any published costs. Each roster tile shows gimmick coverage. Tap a unit to read passive abilities or mark a combo blessing as unlocked.
-- Units has Charge and +Combo filters. Passive bonuses and unlocked blessings contribute once per unit that forms a word. The planner checks group requirements against the active deck and uses the resulting total for combo-based Sugowaza. Enable raid-only bonuses in Battle when playing 大討伐.
-- Full Deck searches A–D together with the active roster. Moves using more hand units come first, followed by your chosen ranking. Blue hand labels and purple deck numbers identify each placement.
-- Battle shows the themes each unit activates through its own words. Tap a word twice to clear its highlight and details. The hand picker hides selected units.
-- Checkboxes have a single square outline in both appearances.
+- Battle uses at most one EX per move. Each suggestion identifies the provider and marks the target tile with a star. All Letters preserves the target’s own guards. Grant All Guards and All Gimmicks protect one target and grant breaker coverage.
+- Use **EX used this turn** to stop EX suggestions and **Next turn** to restore them. Expand EX skills to control which providers are available.
+- In A–D mode, select a Search candidate offered in game to plan a swap. Full Deck already considers all roster members. Draw Control and Act Again are listed for reference.
+- Units shows group memberships and supports filtering and text search, including 彩々の人 and 彩々のひと.
+- Only your saved decks appear in the preset picker. Previously saved copies are preserved.
+- Dictionary updates are manual. Go to **More → Check for updates**, then reload to apply changes. Existing offline copies remain available.
 
-Skill descriptions are in Japanese. The source omits the combo amount for 西尾錦. Enter the unlocked value shown in game under Units or Deck. It defaults to zero.
-
-Tested in a browser with simulated iOS services. LiveContainer testing on an iPhone is pending.
+Browser tests simulate the native iOS services. Physical-device testing is pending.

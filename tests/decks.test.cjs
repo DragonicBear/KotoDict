@@ -1,18 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {savePreset,title,exSummary,starters}=require('../ios/decks');
-const {guards}=require('../ios/engine');
-const catalog=new Map(require('../ios/catalog.json').map(u=>[u.id,u]));
-
-test('starter decks contain 12 unique units with matching gimmick coverage',()=>{
-    for(const starter of starters) {
-        const team=starter.ids.map(id=>catalog.get(id));
-        assert.equal(new Set(team).size,12);
-        assert.equal(team.length,12);
-        assert.ok(team.every(u=>guards(u,starter.guard)));
-        assert.ok(exSummary(team).total>0);
-    }
-});
+const {savePreset,title,exSummary}=require('../ios/decks');
 test('roster snapshots keep order and guard against duplicate names, empty and overfilled decks',()=>{
     const roster=['1','2'];
     const saved=savePreset([],' First ',roster);

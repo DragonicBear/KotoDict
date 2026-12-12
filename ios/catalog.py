@@ -67,10 +67,33 @@ def details(html):
                 conditions=conditions,
                 effects=effects,checked=int(time.time()))
 
+def ex_skills(html):
+    """Keep each EX accordion separate, including its conditional description."""
+    if '<dt>種族</dt>' not in html and '<dt>属性</dt>' not in html:
+        raise ValueError('Unrecognized character page')
+    result=[]
+    for section in re.split(r'class="skill-card card-ex"',html)[1:]:
+        card=section.split('class="skill-card ',1)[0]
+        for part in re.split(r'class="ex-accordion-container"',card)[1:] or [card]:
+            def value(cls):
+                hit=re.search(r'class="'+cls+r'"[^>]*>(.*?)</(?:span|div)>',part,re.S)
+                return plain(hit[1]).strip('<>') if hit else ''
+            detail=[plain(re.sub(r'<br\s*/?>',' ',d)) for d in
+                    re.findall(r'class="ex-detail-text"[^>]*>(.*?)</div>',part,re.S)]
+            skill=dict(name=value('skill-proper-name'),kind=value('ex-skill-name'),
+                       priority=value('ex-priority-text'),effect=value('ex-description'),details=detail)
+            if not (skill['kind'] or skill['name']):
+                raise ValueError('Unknown EX layout')
+            result.append(skill)
+    if len(result)!=html.count('class="ex-skill-name"'):
+        raise ValueError('EX count mismatch')
+    return result
+
 def fetch(uid):
     time.sleep(1)
     try:
-        return uid,details(read(SITE+'character/'+uid+'/'))
+        page=read(SITE+'character/'+uid+'/')
+        return uid,{**details(page),'ex':ex_skills(page)}
     except Exception as error:
         print(uid,str(error)[:100])
         return uid,None
@@ -84,8 +107,9 @@ def main():
     for item,basic in zip(data,clean_units(data)):
         uid=str(int(item['id']))
         units[uid]={**cache.get(uid,{}),**basic,'id':uid,**{k:item.get(k) for k in
-            ['thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
-    missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u]
+            ['rar_d','thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
+    missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u]
+    missing.sort(key=lambda uid: {'grand':0,'dream':0,'miracle':1,'legend':2,'special':3}.get(units[uid]['rar_d'],4))
     # Revisit a bounded batch of older cards on each update.
     stale=sorted((k for k,u in units.items() if k not in missing and time.time()-u.get('checked',0)>30*86400),
                  key=lambda k:units[k].get('checked',0))

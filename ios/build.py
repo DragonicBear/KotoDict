@@ -38,7 +38,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.2.0',CFBundleVersion='3',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.2.1',CFBundleVersion='4',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     UILaunchScreen={},UIRequiresFullScreen=True,CFBundleIconFiles=['Icon60','Icon76','Icon83'])
 (app/'Info.plist').write_bytes(plistlib.dumps(info))

@@ -1,5 +1,7 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later.
 
-This update adds a Liquid Glass-inspired interface with translucent panels, rounded controls, and light and dark themes. Offline search and automatic dictionary updates are included.
+- Replaced the bubble background with solid pale blue in light mode and navy in dark mode.
+- Centered the moon and sun icons using matching vector artwork.
+- Matched the deck panel border to the other glass panels in dark mode.
 
-The unsigned build passed 50 repository tests and simulated sync checks. LiveContainer device testing is pending.
+Verified in browser previews. LiveContainer device testing is pending.

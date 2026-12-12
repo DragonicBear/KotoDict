@@ -38,7 +38,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.1.0',CFBundleVersion='2',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.2.0',CFBundleVersion='3',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     UILaunchScreen={},UIRequiresFullScreen=True,CFBundleIconFiles=['Icon60','Icon76','Icon83'])
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
@@ -49,9 +49,10 @@ for name,size in [('Icon60@2x',120),('Icon60@3x',180),('Icon76@2x',152),('Icon83
     icon.resize((size,size),Image.Resampling.LANCZOS).save(app/(name+'.png'))
 shutil.copytree(root/'vendor',app/'vendor')
 shutil.copy(root/'ui.css',app)
+shutil.copy(root/'ios/glass.css',app)
 shutil.copy(root/'pattern-history.js',app)
 shutil.copy(root/'ios/sync.js',app)
-html = (root/'index.html').read_text().replace('</head>','<style>#app {padding-top:calc(12px + env(safe-area-inset-top))}</style></head>')
+html = (root/'index.html').read_text().replace('</head>','<style>#app {padding-top:calc(12px + env(safe-area-inset-top))}</style><link rel="stylesheet" href="glass.css"></head>')
 # Classic scripts work under file:// without enabling cross-origin file access.
 for key,request in [('words',"fetch('https://raw.githubusercontent.com/DragonicBear/KotoDict/refs/heads/main/words.json')"),('characters',"fetch('characters.json',{cache:'no-cache'})")]:
     expr = request+".then(r=>{if(!r.ok)throw Error('e');return r.json();})"

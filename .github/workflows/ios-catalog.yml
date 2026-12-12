@@ -11,16 +11,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - run: |
-          python3 - <<'PY'
-          from scripts.update_characters import *
-          import re
-          data=json.load(urlopen(Request(URL,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.kotodaman-db.com/?post_type=character'})))
-          for uid in [26,data[-1]['id']]:
-              html=urlopen(Request(f'https://www.kotodaman-db.com/character/{uid}/',headers={'User-Agent':'Mozilla/5.0'}),timeout=45).read().decode()
-              i=html.find('class="skill-card card-sugo')
-              print(html[i:i+2300].replace('\n',' '))
-              j=html.find('<dt>種族')
-              print(html[j-500:j+450].replace('\n',' '))
-              print(re.findall(r'.{0,70}リーダーとくせい.{0,150}',html)[-3:])
-          PY
+      - name: Load previous catalog
+        run: |
+          if git ls-remote --exit-code origin refs/heads/ios-catalog; then
+            git fetch origin ios-catalog
+            git show FETCH_HEAD:catalog.json > /tmp/previous.json
+            echo "BASE=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
+          fi
+      - run: python3 -m ios.catalog

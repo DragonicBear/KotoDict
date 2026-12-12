@@ -1,0 +1,86 @@
+"""Build the app-only Kotodaman DB index, caching details by stable unit ID."""
+from scripts.update_characters import URL, clean_units
+from urllib.request import urlopen, Request
+from html import unescape
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+import gzip, json, re, time, subprocess, os
+
+SITE = 'https://www.kotodaman-db.com/'
+def read(url):
+    req = Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':SITE+'?post_type=character','Accept-Encoding':'gzip'})
+    with urlopen(req,timeout=35) as response:
+        data = response.read()
+        if response.headers.get('Content-Encoding') == 'gzip':
+            data=gzip.decompress(data)
+        return data.decode()
+
+def plain(text):
+    text=re.sub(r'<img[^>]*?alt="([^"]*)"[^>]*>',r'\1',text)
+    return ' '.join(unescape(re.sub('<[^>]*>','',text)).split())
+
+def git(*args):
+    return subprocess.check_output(['git',*args],text=True).strip()
+
+def publish(units):
+    path=Path('/tmp/catalog.json')
+    path.write_text(json.dumps(units,ensure_ascii=False,separators=(',',':')))
+    blob=git('hash-object','-w',str(path))
+    tree=subprocess.check_output(['git','mktree'],input=f'100644 blob {blob}\tcatalog.json\n',text=True).strip()
+    base=os.getenv('BASE')
+    if base and git('rev-parse',base+'^{tree}')==tree:
+        return
+    commit=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com',
+               'commit-tree',tree,*(['-p',base] if base else []),'-m','Refresh iOS character data')
+    git('push','origin',commit+':refs/heads/ios-catalog')
+    os.environ['BASE']=commit
+
+def details(html):
+    def field(pattern,body=html):
+        match=re.search(pattern,body,re.S)
+        return plain(match[1]) if match else ''
+    card=html.split('class="skill-card card-sugo"',1)[-1].split('class="skill-card ',1)[0]
+    conditions=[plain(c.replace('<span class="cond-and">',' + <span>')) for c in re.findall(r'class="condition-line">(.*?)</div>',card,re.S)]
+    if not conditions or 'class="skill-card card-sugo"' not in html:
+        raise ValueError('Missing condition')
+    return dict(attribute=field(r'<dt>属性</dt>.*?<dd>(.*?)</dd>'),
+                race=field(r'<dt>種族</dt>.*?<dd>(.*?)</dd>'),
+                leader=field(r'badge-leader">.*?class="skill-text[^"]*">(.*?)</div>'),
+                skill=field(r'skill-proper-name">(.*?)</span>',card),
+                conditions=conditions,
+                effects=[plain(s).replace('（詳細はこちら）','') for s in re.findall(r'class="skill-effect-line">(.*?)</div>',card,re.S)][:6])
+
+def fetch(uid):
+    time.sleep(1)
+    try:
+        return uid,details(read(SITE+'character/'+uid+'/'))
+    except Exception as error:
+        print(uid,str(error)[:100])
+        return uid,None
+
+def main():
+    data=json.loads(read(URL))
+    previous=Path('/tmp/previous.json')
+    cache={u['id']:u for u in json.loads(previous.read_text())} if previous.exists() else {}
+    if len(data)<len(cache): raise ValueError('Feed shrank')
+    units={}
+    for item,basic in zip(data,clean_units(data)):
+        uid=str(int(item['id']))
+        units[uid]={**cache.get(uid,{}),**basic,'id':uid,**{k:item.get(k) for k in
+            ['thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
+    missing=[k for k,u in units.items() if not u.get('conditions')]
+    publish(list(units.values()))
+    # Small parallelism, pause between requests and checkpoint for incremental updates.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for i in range(0,len(missing),45):
+            batch=missing[i:i+45]
+            successes=0
+            for uid,result in pool.map(fetch,batch):
+                if result:
+                    units[uid].update(result)
+                    successes+=1
+            if not successes: raise ValueError('No detail pages parsed')
+            publish(list(units.values()))
+
+if __name__=='__main__':
+    main()

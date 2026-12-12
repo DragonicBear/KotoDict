@@ -1,0 +1,28 @@
+name: Inspect combo and Charge skill formats
+on:
+  push:
+    branches: [ios]
+    paths: [.github/workflows/ios-traits.yml]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python3 - <<'PY'
+          from ios.catalog import *
+          from collections import Counter
+          feed=json.loads(read(URL))
+          for key in ['trait1_jp','trait2_jp','blessing_jp','blessing_en']:
+              matches=[u for u in feed if any('コンボ' in v or 'combo' in v for v in u[key])]
+              print(key,len(matches),Counter(v for u in matches for v in u[key] if 'コンボ' in v or 'combo' in v))
+          for uid in ['26','5374','1566',str(matches[0]['id'])]:
+              page=read(SITE+'character/'+uid+'/')
+              print(uid,re.findall('class="skill-card ([^"]*)"',page)[:30])
+              for part in page.split('class="skill-card ')[1:]:
+                  card=part.split('関連キャラクター')[0]
+                  if card.startswith(('card-charge','card-leader')) or 'コンボ＋' in card:
+                      print(re.sub(r'\s+',' ',re.sub(r'<img[^>]*>','',card))[:1000])
+          PY

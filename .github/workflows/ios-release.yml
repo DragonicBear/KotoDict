@@ -1,0 +1,24 @@
+name: Publish iOS build
+on:
+  push:
+    branches: [ios]
+    paths: [KotoDict.ipa]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/*.cjs
+      - name: Publish versioned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          unzip -tq KotoDict.ipa
+          version=$(python3 -c 'import plistlib, zipfile; print(plistlib.loads(zipfile.ZipFile("KotoDict.ipa").read("Payload/KotoDict.app/Info.plist"))["CFBundleShortVersionString"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$version" KotoDict.ipa --target "$GITHUB_SHA" --title "KotoDict $version for iOS" --notes-file ios/RELEASE.md

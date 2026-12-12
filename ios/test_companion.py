@@ -270,8 +270,21 @@ with sync_playwright() as p:
     a.wait_for_selector('#moves article')
     assert 'しんよ' in a.inner_text('.formed')
     assert all(x.startswith('B') for x in a.locator('#moves article .mine:first-of-type small').all_inner_texts())
-    a.click('[data-place="3"]')
+    assert a.get_attribute('[data-place="3"]','aria-pressed')=='true'
+    assert 'Draw unit' in a.inner_text('[data-slot="1"]')
     assert not a.locator('[data-trial-unit="1"]').count()
+    a.click('[data-draw="1"]')
+    a.select_option('#handScope','all')
+    a.fill('#handSearch','イィタル')
+    assert not a.locator('[data-unit="1709"]').count()
+    a.select_option('#handScope','deck')
+    a.fill('#handSearch','')
+    a.click('[data-unit="1837"]')
+    assert 'ましろ' in a.inner_text('[data-slot="1"]')
+    assert 'しんよ' in a.inner_text('.formed')
+    assert 'ましろ' in a.inner_text('[data-trial-unit="1"]')
+    assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).hand[1]")=='1709'
+    a.click('[data-trial-unit="0"]')
     assert 'しんよう' in a.inner_text('[data-letter="う"]')
     a.click('[data-letter="う"]')
     a.wait_for_selector('#moves article')
@@ -287,6 +300,7 @@ with sync_playwright() as p:
     assert a.locator('#trial .mine').count()==1
     a.click('#clearPins')
     assert not a.locator('#trial .mine').count()
+    assert 'イィタル' in a.inner_text('[data-slot="1"]')
     assert a.locator('#quickBoard input').nth(2).input_value()==''
     assert a.inner_text('[data-tile="2"]')=='Cop'
     a.click('[data-place="3"]')

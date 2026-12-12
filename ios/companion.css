@@ -149,3 +149,6 @@ body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2
 #companion .formed b { color:var(--blue) }
 #companion #trialKana button small { font-size:11px; color:var(--blue); overflow-wrap:anywhere; max-width:140px }
 #companion #trialKana .row { align-items:stretch }
+#companion #drawChoices:empty { display:none }
+#companion #drawChoices button { color:var(--blue); padding:6px 10px }
+#companion #trialDraw:not(:empty) { margin-bottom:12px; border-bottom:1px solid var(--line) }

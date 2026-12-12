@@ -1,8 +1,8 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-- Open **Battle → Try placements** and tap a **＋** tile. Choose a unit to preview the words each kana would form, then tap a kana to play it.
-- **Words now** shows words on the partial board. Ranked moves refresh automatically and keep your exact placements, including unit abilities, combo bonuses and EX requirements.
-- Tap a letter in a suggested move to try just that placement. Tap a played tile to replace or remove it. **Undo** reverses the last edit and **Reset** clears the trial.
-- Trials are temporary. Your hand, fixed letters, gimmicks and saved quest boards stay intact.
+- Play a letter in Battle and the unit leaves your available hand. The next empty tile opens automatically. Tap another tile to change the placement order.
+- Tap **Draw for B** on the trial board or **Draw unit** in the spent hand slot to choose a temporary replacement. The picker hides units already in your hand or on the board.
+- B2 is the first replacement for B. You can play it and draw again. The solver keeps the original letter, ability and EX cost on the board.
+- Undo restores the previous placement and hand. Reset restores your starting hand. Trial draws stay out of saved decks and quests.
 
-Word previews show dictionary matches. Complete moves check the full board for guards, breakers and the one-EX limit. Tested in a browser with simulated iOS services. Physical-device testing is pending.
+Verified with browser tests using simulated iOS services. Physical-device testing is pending.

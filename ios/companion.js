@@ -58,16 +58,16 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
     });
     const tileNames=jp?{shield:'シールド',wall:'ウォール',healing:'ヒール',freezing:'フリーズ',smash:'スマッシュ',needle:'トゲ',shock:'ビリビリ',change:'チェンジ',copy:'コピー',weakening:'弱体',balloon:'バルーン',landmine:'地雷',laserLeft:'レーザー ←',laserRight:'レーザー →',laserBoth:'レーザー ↔'}:
         {...types,healing:'Heal',laserLeft:'Laser ←',laserRight:'Laser →',laserBoth:'Laser ↔'};
-    function exProviders(){
+    function exProviders(extra=[]){
         const kinds={'全文字付与':'letters','全ギミック対応':'guard','全ギミック付与':'guard','サーチ':'search'};
-        return [...new Set([...state.squad,...state.hand])].flatMap(id=>{
+        return [...new Set([...state.squad,...state.hand,...extra])].flatMap(id=>{
             const u=byId.get(id);
             return (u?.ex||[]).map((skill,i)=>({key:id+'-'+i,unit:u,skill,kind:kinds[skill.kind]}));
         });
     }
-    function enabledEX(){
+    function enabledEX(extra){
         const ex={};
-        if(!state.exUsed)for(const provider of exProviders()){
+        if(!state.exUsed)for(const provider of exProviders(extra)){
             if(provider.kind&&!state.exOff.includes(provider.key)&&!ex[provider.kind])ex[provider.kind]=provider;
         }
         return ex;
@@ -99,21 +99,23 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         <div class="row"><select aria-label="Rank" class="grow" id="rank">${options(ranks,state.rank)}</select><button class="cta" id="solve">${t('Find moves','候補を検索')}</button></div></section>
         <section class="panel" id="trial" hidden></section>
         <div class="moves-summary" id="moves" aria-live="polite"></div>`;
-        let editing=-1,selected=-1,timer;
+        let editing=-1,selected=-1,timer,preferred='';
         let pins=[],history=[],boardKey='';
         function resetTrial(){
             pins=[];history=[];selected=-1;
         }
         function drawTrial(){
-            const box=$('#trial'),{hand,ex,tag}=battleUnits();
-            const key=JSON.stringify([state.board,state.tiles,state.exUsed,state.exOff]);
-            if(key!==boardKey){resetTrial();boardKey=key}
+            const box=$('#trial');
+            let view=battleUnits(pins);
             // Keep compatible trials when adding hand members or switching scope.
-            const valid=pin=>!pin||hand.some(u=>u?.id===pin.id&&!!u.searchOnly===(pin.kind==='search'));
+            const valid=pin=>!pin||pin.source>=0||view.hand.some(u=>u?.id===pin.id&&!!u.searchOnly===(pin.kind==='search'));
             if(!pins.every(valid)||history.some(row=>!row.every(valid))){
                 pins=pins.map(pin=>valid(pin)?pin:null);
                 history=[];
+                view=battleUnits(pins);
             }
+            const {hand,tag,ex}=view;
+            renderHand();
             const openings=state.board.filter(c=>!c).length;
             box.hidden=!openings||openings>4;
             if(box.hidden){box.replaceChildren();return}
@@ -130,12 +132,27 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                         ${pin?esc(pin.c):'＋'}<small>${pin?tag(id)+(pin.kind?'★':''):p+1}</small></button>`;
                 }).join('')}</div>
                 ${count?`<p class="formed"><b>${t('Words now','成立したことば')}</b> · ${esc(names.join(' · ')||'—')}</p>`:''}
+                <div id="drawChoices" class="row"></div><div id="trialDraw"></div>
                 <div id="trialPicker"></div>
-                <small>${t('Tap + to place a unit. Tap a played tile to edit it.','＋でキャラを配置。配置した文字をタップして変更。')}</small>`;
-            go('undoPin',()=>{pins=history.pop();selected=-1;change(true)});
+                <small>${count===openings?t('All tiles filled. Tap a played tile to edit it.','配置完了。配置済みの文字をタップして変更。'):count?t('Choose another unit or draw a replacement. Tap a played tile to edit it.','次のキャラを選択するか手札を補充。配置済みの文字をタップして変更。'):t('Tap + to place a unit.','＋でキャラを配置。')}</small>`;
+            if(count<openings)for(const [i,card] of handView(pins).entries()){
+                if(card.parent<0||card.id)continue;
+                const btn=document.createElement('button');
+                btn.textContent='+ '+t('Draw for ','補充 ')+'ABCD'[i];
+                btn.dataset.draw=i;
+                btn.onclick=()=>pick(slot===i?-1:i,true);
+                $('#drawChoices').append(btn);
+            }
+            go('undoPin',()=>{
+                const previous=history.pop();
+                selected=pins.findIndex((pin,p)=>pin&&pin.id!==previous[p]?.id);
+                pins=previous;
+                change(true);
+            });
             go('clearPins',()=>place(null));
             all('[data-place]').forEach(btn=>btn.onclick=()=>{
                 const p=Number(btn.dataset.place);
+                pick(-1);
                 selected=selected===p?-1:p;
                 drawTrial();
             });
@@ -178,18 +195,28 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                     ${wild.length?`<details><summary>★ ${t('All Letters','全文字付与')}</summary><div class="row">${wild.map(button).join('')}</div></details>`:''}`;
                 kanaBox.querySelectorAll('button').forEach(b=>b.onclick=()=>{
                     const play=plays.find(x=>x.c===b.dataset.letter);
-                    place(p,{id:u.id,...play});
+                    place(p,{id:u.id,source:u.handSlot,depth:u.depth,...play});
                 });
             }
             buttons.forEach((btn,j)=>btn.onclick=()=>showKana(j));
-            const prev=choices.findIndex(x=>x.u.id===pins[p]?.id);
+            const prev=choices.findIndex(x=>x.u.id===(preferred||pins[p]?.id));
             if(choices.length)showKana(Math.max(0,prev));
         }
         function place(p,pin){
             history.push(pins);
             pins=p===null?[]:pins.slice();
-            if(p!==null)pins[p]=pin;
+            if(p!==null){
+                if(pin&&pins[p]?.id===pin.id)pin.draw=pins[p].draw;
+                pins[p]=pin;
+            }
             selected=-1;
+            if(pin){
+                // Advance right and wrap, skipping fixed and occupied tiles.
+                for(let offset=1;offset<7;offset++){
+                    const next=(p+offset)%7;
+                    if(!state.board[next]&&!pins[next]){selected=next;break}
+                }
+            }
             change(true);
             $('#trial').scrollIntoView({block:'nearest'});
         }
@@ -198,11 +225,13 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             solve({auto,pins,onPin:place});
         }
         function turnEX(){
-            const box=$('#turnEX'),providers=exProviders();
+            const active=handView(pins).map(card=>card.id);
+            const extra=[...active,...pins.map(pin=>pin?.id)];
+            const box=$('#turnEX'),providers=exProviders(extra);
             if(!providers.length){box.replaceChildren();return}
             const opened=box.querySelector('details')?.open;
-            const candidates=roster().filter(u=>!state.hand.includes(u.id));
-            const search=enabledEX().search&&!state.fullDeck&&candidates.length&&state.hand.some(Boolean);
+            const candidates=roster().filter(u=>!active.includes(u.id)&&!pins.some(pin=>pin?.id===u.id&&pin.kind!=='search'));
+            const search=enabledEX(extra).search&&!state.fullDeck&&candidates.length&&state.hand.some(Boolean);
             box.innerHTML=`<div class="row spread"><label class="row"><input id="exUsed" type="checkbox" ${state.exUsed?'checked':''}>
                 ${t('EX used this turn','このターンのEX使用済み')}</label>
                 <button id="nextTurn">${t('Next turn','次のターン')}</button></div>
@@ -213,13 +242,13 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
                 ${kind?'':`<small>${t('No change to legal placements','配置への影響なし')}</small>`}</span></label>`).join('')}
                 ${providers.some(p=>p.kind==='search')?`<small>${t('In A–D mode, choose a Search candidate shown in game. Full Deck already includes all candidates.','手札モードでゲーム内のサーチ候補を指定。全デッキでは全候補を含みます。')}</small>`:''}</details>
                 ${search?`<select id="searchPick" aria-label="EX Search">${option('',t('Search · no swap','サーチ・交換なし'))+candidates.map(u=>option(u.id,u.name,state.searchPick)).join('')}</select>`:''}`;
-            $('#exUsed').onchange=e=>{state.exUsed=e.target.checked;change();turnEX()};
-            go('nextTurn',()=>{resetTrial();state.exUsed=false;state.searchPick='';change();turnEX()});
+            $('#exUsed').onchange=e=>{state.exUsed=e.target.checked;change()};
+            go('nextTurn',()=>{resetTrial();state.exUsed=false;state.searchPick='';change()});
             all('[data-provider]').forEach(el=>el.onchange=()=>{
                 const key=el.dataset.provider;
                 state.exOff=state.exOff.filter(k=>k!==key);
                 if(!el.checked)state.exOff.push(key);
-                change();turnEX();
+                change();
             });
             if($('#searchPick'))$('#searchPick').onchange=e=>{state.searchPick=e.target.value;change()};
         }
@@ -227,12 +256,17 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         function change(refresh=false){
             revision++;save();$('#moves').replaceChildren();
             clearTimeout(timer);
+            const key=JSON.stringify([state.board,state.tiles,state.exUsed,state.exOff]);
+            if(key!==boardKey){resetTrial();boardKey=key}
+            pick(-1);
+            turnEX();
             drawTrial();
+            preferred='';
             if(refresh||pins.some(Boolean)){
                 const token=revision;
                 timer=setTimeout(()=>{if(token===revision)runTrial(true)},90);
             }
-            $('#raidRow').hidden=!battlePool().some(id=>DeckTools.raidCombo(byId.get(id)));
+            $('#raidRow').hidden=!battleUnits(pins).hand.some(u=>DeckTools.raidCombo(u));
             delete $('#solve').dataset.busy;
             $('#solve').textContent=t('Find moves','候補を検索');
             $('#ruleSummary').textContent=[state.weakness,...state.tiles.map((g,i)=>g?(i+1)+' · '+tileNames[g]:'')].filter(Boolean).join(' / ');
@@ -257,7 +291,9 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         const cells=all('#quickBoard input');
         const update=(i,value)=>{
             const chars=[...kana(value.trim())].filter(c=>/^[ぁ-ゖー]$/.test(c));
-            state.board[i]=chars[0]||'';cells[i].value=state.board[i];
+            cells[i].value=chars[0]||'';
+            if(state.board[i]===cells[i].value)return;
+            state.board[i]=cells[i].value;
             if(!BattleEngine.options(state.board[i]).includes(state.tiles[i]))state.tiles[i]='';
             if(editing!==-1)chooseTile(editing);
             change();
@@ -319,52 +355,80 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             $('#questName').value='';$('#questInfo').textContent='';save();quests();
         });
         quests();
-        const picker=$('#handPicker');
-        let slot=-1;
+        const mainPicker=$('#handPicker');
+        let slot=-1,handMarkup='';
         function renderHand(){
-            $('.hand').innerHTML=state.hand.map((id,i)=>{
+            const markup=handView(pins).map(({id,parent,depth},i)=>{
+                const draw=parent>=0;
                 const u=byId.get(id);
-                return `<button data-slot="${i}" aria-expanded="${slot===i}"><small>${'ABCD'[i]}　${u?esc(available(u)):''}</small>${esc(u?.name||t('+ Pick unit','＋ 選択'))}</button>`;
+                return `<button data-slot="${i}" aria-expanded="${slot===i}"><small>${'ABCD'[i]}${draw&&u?depth+1:''}　${u?esc(available(u)):draw?t('Played','配置済み'):''}</small>${esc(u?.name||(draw?t('+ Draw unit','＋ 補充'):t('+ Pick unit','＋ 選択')))}</button>`;
             }).join('');
+            if(markup===handMarkup)return;
+            handMarkup=markup;
+            $('.hand').innerHTML=markup;
             all('[data-slot]').forEach((btn,i)=>btn.onclick=()=>pick(slot===i?-1:i));
         }
-        function pick(i){
-            slot=i;renderHand();picker.replaceChildren();
+        function pick(i,inline=false){
+            slot=i;renderHand();
+            mainPicker.replaceChildren();
+            $('#trialDraw')?.replaceChildren();
+            const picker=inline?$('#trialDraw'):mainPicker;
             if(i<0)return;
-            picker.innerHTML=`<div class="row"><strong>${'ABCD'[i]}</strong><input class="grow" type="search" id="handSearch" placeholder="${t('Name or kana','名前・かな')}"><button id="unset">${t('Remove','外す')}</button></div>
+            const active=handView(pins),parent=active[i].parent;
+            const unavailable=new Set([...active.map(x=>x.id),...pins.map(x=>x?.id)]);
+            const vacant=parent>=0&&!active[i].id;
+            picker.innerHTML=`<div class="row"><strong>${'ABCD'[i]}</strong><input class="grow" type="search" id="handSearch" placeholder="${t('Name or kana','名前・かな')}"><button id="unset">${vacant?t('Cancel','キャンセル'):t('Remove','外す')}</button></div>
               <select aria-label="Unit list" id="handScope">${options({deck:t('My deck','デッキ'),all:t('All units','全キャラ'),owned:t('Owned','所持')},roster().length?'deck':'all')}</select>
               <div id="handList"></div>`;
             const select=id=>{
-                state.hand[i]=id;state.searchPick='';turnEX();
-                change();pick(-1);
+                if(parent>=0){
+                    // Keep draws on the trial snapshot, never in the saved A–D hand.
+                    pins=pins.map((pin,p)=>p===parent?{...pin,draw:id}:pin);
+                    preferred=id;
+                }else{
+                    state.hand[i]=id;
+                    history=[];
+                }
+                if(state.searchPick===id||!pins.some(pin=>pin?.kind==='search'))state.searchPick='';
+                change();
             };
             function list(){
                 const scope=$('#handScope').value;
                 const q=$('#handSearch').value.trim(),reading=kana(q);
                 const pool=scope==='deck'?roster():units.filter(u=>scope==='all'||state.owned.includes(u.id));
-                const matches=pool.filter(u=>!state.hand.includes(u.id)).filter(u=>!q||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading));
+                const matches=pool.filter(u=>!unavailable.has(u.id)).filter(u=>!q||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading));
                 const list=$('#handList');
                 list.innerHTML=matches.slice(0,60).map(u=>`<button class="pick" data-unit="${esc(u.id)}">${esc(u.name)}<small>${esc(available(u))} · ${esc(u.attribute)}</small></button>`).join('')||t('No matches','該当なし');
                 list.scrollTop=0;
                 all('[data-unit]').forEach(btn=>btn.onclick=()=>select(btn.dataset.unit));
             }
-            $('#handSearch').oninput=list;$('#handScope').onchange=list;go('unset',()=>select(''));list();
+            $('#handSearch').oninput=list;$('#handScope').onchange=list;go('unset',()=>vacant?pick(-1):select(''));list();
             picker.scrollIntoView({block:'nearest'});
         }
         function mode(full){
-            state.fullDeck=full;turnEX();
+            state.fullDeck=full;
             $('#handOnly').setAttribute('aria-pressed',!full);
             $('#deckMode').setAttribute('aria-pressed',full);
             $('#sourceNote').textContent=full?t('Searches A–D plus the active deck. Moves using more of A–D come first. # marks other deck slots.','手札 A〜D とデッキを検索。手札の多い順に表示。# は手札以外のデッキ位置。'):t('Uses A–D and any selected Search swap.','手札と指定したサーチ候補を使用します。');
             change();
         }
         go('handOnly',()=>mode(false));go('deckMode',()=>mode(true));
-        go('clearHand',()=>{state.hand.fill('');state.searchPick='';turnEX();pick(-1);change()});
+        go('clearHand',()=>{resetTrial();state.hand.fill('');state.searchPick='';change()});
         go('solve',()=>runTrial(false));
         renderHand();mode(state.fullDeck);
     }
-    function battlePool(){
-        return state.fullDeck?[...new Set([...state.squad,...state.hand.filter(Boolean)])]:state.hand;
+    // Follow successive draws in each hand slot without mutating the original hand.
+    function handView(pins){
+        return state.hand.map((id,i)=>{
+            let parent=-1,depth=0;
+            while(id&&depth<pins.length){
+                const p=pins.findIndex(pin=>pin?.source===i&&pin.id===id);
+                if(p<0)break;
+                parent=p;depth++;
+                id=pins[p].draw||'';
+            }
+            return {id,parent,depth};
+        });
     }
     let alphabet;
     function trialLetters(){
@@ -375,17 +439,21 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         }
         return alphabet;
     }
-    function battleUnits(){
-        const full=state.fullDeck;
-        const ex=enabledEX();
+    function battleUnits(pins){
+        const full=state.fullDeck,active=handView(pins);
+        const current=active.map(x=>x.id);
+        const played=pins.filter(pin=>pin&&pin.source>=0).map(pin=>pin.id);
+        const ex=enabledEX([...current,...played]);
         const search=ex.search&&$('#searchPick')?.value;
-        const pool=search?[...state.hand,search]:battlePool();
+        const pool=full?[...new Set([...state.squad,...current.filter(Boolean),...played])]:
+            [...current,...played,...(search?[search]:[])];
         const hand=pool.map(id=>{
-            const u=byId.get(id);
-            return u&&{...u,searchOnly:id===search,hiragana:available(u),handSlot:state.hand.indexOf(id),comboBonus:comboBonus(u),
+            const u=byId.get(id),pin=pins.find(x=>x?.id===id);
+            const handSlot=pin?.source??current.indexOf(id);
+            return u&&{...u,searchOnly:id===search,hiragana:available(u),handSlot,depth:pin?.depth??active[handSlot]?.depth,comboBonus:comboBonus(u),
                 conditions:u.conditions?.map(c=>state.blessed.includes(id)?c.replace(/※祝福で解放[（(]pt[:：]\d+[)）]$/,''):c)};
         });
-        const tag=i=>hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]:'#'+(state.squad.indexOf(hand[i].id)+1);
+        const tag=i=>hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]+(hand[i].depth?hand[i].depth+1:''):'#'+(state.squad.indexOf(hand[i].id)+1);
         return {full,ex,hand,tag};
     }
     async function solve({auto,pins,onPin}){
@@ -395,11 +463,11 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             $('#solve').textContent=t('Find moves','候補を検索');
             out.replaceChildren();return;
         }
-        const {full,ex,hand,tag}=battleUnits();
+        const {full,ex,hand,tag}=battleUnits(pins);
         const count=state.board.filter(x=>!x).length;
         const hint=msg=>{out.innerHTML='<p class="panel">'+esc(msg)+'</p>'};
         if(count<1||count>4) return hint(t('Leave one to four blank tiles.','空きマスは1〜4個です。'));
-        if((full?hand:hand.slice(0,4)).filter(Boolean).length<count) return hint(full?t('Add more units in Deck.','デッキにキャラを追加してください。'):t('Choose one hand unit for each empty tile.','空きマスの数だけ手札を選択してください。'));
+        if(hand.filter(u=>u&&!u.searchOnly).length<count) return hint(full?t('Add more units in Deck.','デッキにキャラを追加してください。'):t('Choose one hand unit for each empty tile.','空きマスの数だけ手札を選択してください。'));
         const run=++revision;
         $('#solve').dataset.busy='yes';$('#solve').textContent=t('Stop','停止');
         hint(t('Checking placements…','計算中…'));
@@ -419,7 +487,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
         function exNote(use,slots,holes,text){
             if(!use)return '';
             const provider=ex[use.kind],id=slots[holes.indexOf(use.pos)];
-            const swap=use.kind==='search'?state.hand.findIndex((uid,i)=>uid&&!slots.includes(i)):-1;
+            const swap=use.kind==='search'?hand.slice(0,4).findIndex((u,i)=>u&&!slots.includes(i)):-1;
             const action=swap>=0?t('Swap ','交換 ')+'ABCD'[swap]+' → ':t('Tile ','マス ')+(use.pos+1)+' · ';
             return `<p class="ex-note"><b>EX · ${esc(DeckTools.exName(provider.skill.kind,jp))}</b> · ${esc(provider.unit.name)}
                 <br>${action}${tag(id)} ${esc(hand[id].name)} → ${esc(text[use.pos])}</p>`;
@@ -452,7 +520,7 @@ function startCompanion({characters,words,find,map,kana,boardInputs,deckInputs,r
             const [n,j]=btn.dataset.pin.split(',').map(Number);
             const move=moves[n],p=move.holes[j],u=hand[move.slots[j]];
             const play=BattleEngine.plays(u,state.tiles[p],ex,[move.text[p]]).find(x=>x.c===move.text[p]);
-            onPin(p,{id:u.id,...play});
+            onPin(p,{id:u.id,source:u.handSlot,depth:u.depth,...play});
         });
         all('[data-range]').forEach(b=>b.onclick=()=>{
             const article=b.closest('article'),[l,r]=b.dataset.range.split(',').map(Number);

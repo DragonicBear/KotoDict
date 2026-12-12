@@ -4,7 +4,7 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 
 ## Using the companion
 
-- **Battle** accepts seven tiles. Enter fixed letters, leaving one to four empty. Tap a hand slot and choose from the active deck, owned units or all units without leaving Battle. A–D searches the hand and any selected Search swap. Full Deck combines the active roster with A–D, even if a hand unit was picked outside the roster. It ranks moves by hand count first and then by the chosen score. A–D mark the current hand and #1–#12 identify the other roster slots. A unit can be used once. The picker excludes all four selected units.
+- **Battle** accepts seven tiles. Enter fixed letters, leaving one to four empty. Tap a hand slot and choose from the active deck, owned units or all units without leaving Battle. A–D searches the hand and any selected Search swap. Full Deck combines the active roster with A–D, even if a hand unit was picked outside the roster. It ranks moves by hand count first and then by the chosen score. A–D mark the current hand and #1–#12 identify the other roster slots. A unit can be used once. The picker excludes current hand units and units already played on the trial board.
 - **Battle results** show the themes of all words spanning each unit’s tile. Tap a word to see its themes and highlight its tiles. Tap the same word again to dismiss it.
 - **Scan screenshot** accepts a selected picture or an image copied from Photos. The scanner estimates the row from the seven tile rims. Adjust the sliders if needed. It isolates kana, checks for empty circles, and uses Apple Vision plus local font matching. Review and correct the editable letters before applying. Japanese Vision support requires iOS 16 or later.
 - **Gimmick** buttons under each tile offer placement hazards for empty spaces and blocks for fixed letters. Changing between a fixed and empty tile clears an incompatible gimmick.
@@ -18,6 +18,8 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 ## Try placements
 
 In Battle, enter the fixed tiles and choose your hand or Full Deck. Tap an open tile on the trial board below Find moves, choose a unit and tap a kana. Small text on each kana previews new words. A star marks an EX requirement. All Letters has a separate expandable list. You can also tap an unplaced letter on any suggested move to try that unit and letter.
+
+Playing a kana opens the next vacant tile to the right, wrapping back to the first opening when needed. Tap any open tile to choose a different order. A played unit leaves your hand and stays on the board for scoring. Choose another remaining unit, or tap **Draw for B** (for example) to fill the spent slot with the replacement you drew in game. You can also use **Draw unit** in the hand. The first replacement is B2 and the next is B3. These temporary draws are excluded from the saved hand. Undoing a placement returns the played unit, and Reset restores the starting hand.
 
 **Words now** shows dictionary matches spanning played tiles, even with an incomplete hand. Previews respect walls. The ranked list automatically recalculates full moves from the remaining units and letters, checking all gimmick and EX constraints. A partial word can exist even when no complete move is possible.
 

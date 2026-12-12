@@ -40,3 +40,18 @@ test('English ability names are capitalized consistently',()=>{
     assert.equal(title('super_landmine'),'Super Landmine');
     assert.equal(title('copy'),'Copy');
 });
+test('passive combo requirements check the active deck and unrecognized clauses stay inactive',()=>{
+    const {passiveBonus}=require('../ios/decks');
+    const unit={passiveCombo:2,traits:['(1) デッキ内に「月の夢」がいる時、コンボ＋2']};
+    assert.equal(passiveBonus(unit,[{group_jp:['別']}]),0);
+    assert.equal(passiveBonus(unit,[{group_jp:['別','月の夢']}]),2);
+    assert.equal(passiveBonus({...unit,traits:['(1) コンボ＋2']},[]),2);
+    assert.equal(passiveBonus({...unit,traits:['条件不明、コンボ＋2']},[]),0);
+});
+test('raid-only combo is opt-in',()=>{
+    const {raidCombo,passiveBonus}=require('../ios/decks');
+    const unit={passiveCombo:1,traits:['(2) 大討伐の時、コンボ＋1']};
+    assert.equal(raidCombo(unit),true);
+    assert.equal(passiveBonus(unit,[]),0);
+    assert.equal(passiveBonus(unit,[],true),1);
+});

@@ -6,7 +6,8 @@ from playwright.sync_api import sync_playwright
 files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words','catalog']}
 legacy=json.loads(files['catalog'])
 for unit in legacy:
-    unit.pop('ex',None)
+    for field in ['ex','leader','charge','traits','passiveCombo','blessingCombo']:
+        unit.pop(field,None)
 saved = {'catalog':'0'*40+'\n'+json.dumps(legacy,ensure_ascii=False)}
 errors = []
 requests = []
@@ -40,6 +41,8 @@ with sync_playwright() as p:
     page.wait_for_selector('#mainContent')
     assert not requests
     assert page.evaluate("KotoCatalog.some(u=>u.ex?.length)")
+    assert page.evaluate("KotoCatalog.some(u=>u.charge?.length&&u.leader&&u.traits?.length&&u.blessingCombo)")
+    assert page.evaluate("KotoCatalog.some(u=>u.passiveCombo)")
     context.set_offline(False)
     page.wait_for_function("!KotoSync || document.querySelector('.app-header').nextElementSibling.hidden===false")
     for _ in range(100):

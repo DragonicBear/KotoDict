@@ -16,13 +16,13 @@ const BattleEngine = (() => {
         if ((m=s.match(/^テーマ「([^」]+)」(?:のことば)?$/))) return themes.includes(m[1]);
         return null;
     }
-    function activation(unit, words, pos, map) {
+    function activation(unit, words, pos, map, combo=words.length) {
         if (!unit.conditions?.length) return null;
         let uncertain=false;
         for (const w of words) {
             if (w.start>pos || w.end<pos) continue;
             for (const condition of unit.conditions) {
-                const tests=condition.split('+').map(s=>check(s,w,pos,words.length,map.get(w.word)||[]));
+                const tests=condition.split('+').map(s=>check(s,w,pos,combo,map.get(w.word)||[]));
                 if (tests.every(Boolean)) return condition;
                 if (tests.includes(null)) uncertain=true;
             }
@@ -53,6 +53,9 @@ const BattleEngine = (() => {
         return false;
     }
     const covers=(w,p)=>w.start<=p&&p<=w.end;
+    function themesAt(words,pos,map){
+        return [...new Set(words.filter(w=>covers(w,pos)).flatMap(w=>map.get(w.word)||[]))];
+    }
     function analyze(board,tiles,holes,words){
         const required=holes.map(()=>new Set()),breakers=[],hits=[];
         for(let pos=0;pos<board.length;pos++){
@@ -130,6 +133,8 @@ const BattleEngine = (() => {
     async function solve({board,hand,tiles=[],rank,weakness,find,map,cancel=()=>false}){
         const holes=board.flatMap((x,i)=>x?[]:[i]);
         if(!holes.length||holes.length>4||tiles.some((g,i)=>g&&!options(board[i]).includes(g)))return [];
+        const inHand=hand.map(u=>Number(u?.handSlot>=0));
+        const bonus=hand.map(u=>u?.comboBonus||0);
         const choices=holes.map(p=>{
             const pool=new Map();
             hand.forEach((u,j)=>{
@@ -140,46 +145,51 @@ const BattleEngine = (() => {
                     pool.get(c).push(j);
                 }
             });
-            return [...pool];
+            return [...pool].map(([letter,ids])=>{
+                ids.sort((a,b)=>inHand[b]-inHand[a]||bonus[b]-bonus[a]);
+                return [letter,{ids,fromHand:inHand[ids[0]],bonus:Math.max(...ids.map(id=>bonus[id]))}];
+            });
         });
         if(choices.some(c=>!c.length))return [];
         const results=[],cells=board.slice(),slotPools=[],assigned=[],skills=[];
-        const compare=(a,b)=>b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit;
+        const compare=(a,b)=>b.score.fromHand-a.score.fromHand||b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit;
         const indexed=hand.length>4?indexSpans(board,holes,choices,tiles,map):null;
         const partial=[];
         let cutoff;
         function evaluate(){
             const words=indexed?partial:find(cells.join('')).filter(w=>!crosses(w,tiles)&&holes.some(p=>covers(w,p)));
             if(!words.length)return;
-            const combo=words.length;
+            const base=words.length;
             let longest=0,weak=0;
             for(const w of words){
                 if(w.length>longest)longest=w.length;
                 if(weakness&&map.get(w.word)?.includes(weakness))weak++;
             }
             if(cutoff){
-                const hit=tiles.reduce((n,g)=>n+(!g?0:blocks.includes(g)||g==='shock'?combo:g==='laserBoth'?2:1),0);
+                // Optimistic bounds allow duplicate cards and all triggers.
+                let fromHand=0,combo=base;
+                for(const slot of slotPools){fromHand+=slot.fromHand;combo+=slot.bonus}
+                const hit=tiles.reduce((n,g)=>n+(!g?0:blocks.includes(g)||g==='shock'?base:g==='laserBoth'?2:1),0);
                 const sugo=holes.length;
-                const score={combo,longest,weak,hit,sugo,overall:combo+2*sugo+2*weak+hit};
+                const score={fromHand,combo,longest,weak,hit,sugo,overall:combo+2*sugo+2*weak+hit};
                 if(compare({score},cutoff)>=0)return;
             }
             const plan=analyze(board,tiles,holes,words);
             if(!plan)return;
-            const pool=slotPools.map((ids,i)=>ids.filter(id=>{
+            const pool=slotPools.map(({ids},i)=>ids.filter(id=>{
                 for(const g of plan.required[i])if(!guards(hand[id],g))return false;
                 return true;
-            }).map(id=>({id,skill:activation(hand[id],words,holes[i],map)}))
-                .sort((a,b)=>Number(!!b.skill)-Number(!!a.skill)));
+            }));
             if(pool.some(row=>!row.length))return;
-
+            const participating=holes.map(p=>words.some(w=>covers(w,p)));
             let best;
-            function assign(i,mask,sugo){
-                if(best&&!plan.breakers.length&&best.score.sugo>=sugo+holes.length-i)return;
+            function assign(i,mask,fromHand,combo){
+                if(best&&fromHand+holes.length-i<best.score.fromHand)return;
                 if(i<holes.length){
-                    for(const {id,skill} of pool[i]){
+                    for(const id of pool[i]){
                         if(mask&(1<<id))continue;
-                        assigned[i]=id;skills[i]=skill;
-                        assign(i+1,mask|(1<<id),sugo+Number(!!skill));
+                        assigned[i]=id;
+                        assign(i+1,mask|(1<<id),fromHand+inHand[id],combo+(participating[i]?bonus[id]:0));
                     }
                     return;
                 }
@@ -190,11 +200,17 @@ const BattleEngine = (() => {
                     hits.push({pos,kind,via,count:touching.filter(w=>via.some(p=>covers(w,p))).length});
                 }
                 const hit=hits.reduce((n,h)=>n+h.count,0);
-                const score={combo,weak,longest,sugo,hit,overall:combo+2*sugo+2*weak+hit};
+                // Combo thresholds use the final total across all played units.
+                let sugo=0;
+                for(let j=0;j<holes.length;j++){
+                    skills[j]=activation(hand[assigned[j]],words,holes[j],map,combo);
+                    if(skills[j])sugo++;
+                }
+                const score={fromHand,combo,weak,longest,sugo,hit,overall:combo+2*sugo+2*weak+hit};
                 if(!best||compare({score},best)<0)
                     best={text:cells.join(''),words:words.slice(),skills:skills.slice(),score,slots:assigned.slice(),holes,hits};
             }
-            assign(0,0,0);
+            assign(0,0,0,base);
             if(best)results.push(best);
             if(results.length>45){results.sort(compare);results.length=15;cutoff=results[14]}
         }
@@ -206,9 +222,9 @@ const BattleEngine = (() => {
             for(let i=0;i<holes.length;i++){
                 if(n%strides[i])continue;
                 const code=Math.floor(n/strides[i]);
-                const [letter,ids]=choices[i][code%choices[i].length];
+                const [letter,slot]=choices[i][code%choices[i].length];
                 cells[holes[i]]=letter;
-                slotPools[i]=ids;
+                slotPools[i]=slot;
                 if(indexed){
                     partial.length=i?sizes[i-1]:0;
                     for(const span of indexed[i]){
@@ -244,6 +260,6 @@ const BattleEngine = (() => {
         const traits=new Set(units.flatMap(u=>u.gimmick_en||[]));
         return {letters,traits};
     }
-    return {options,solve,activation,guards,allowed,missing,coverage};
+    return {options,solve,themesAt,activation,guards,allowed,missing,coverage};
 })();
 if(typeof module!=='undefined') module.exports=BattleEngine;

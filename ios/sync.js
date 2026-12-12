@@ -9,6 +9,11 @@ const KotoSync = (() => {
         const valid = key === 'catalog'
             ? r => r && string(r.id) && string(r.name) && string(r.hiragana) && strings(r.gimmick_en)
                 && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
+                && strings(r.group_jp||[])
+                && (r.leader===undefined||string(r.leader))
+                && (r.charge===undefined||strings(r.charge))
+                && (r.traits===undefined||strings(r.traits))
+                && [r.passiveCombo,r.blessingCombo].every(n=>n==null||(Number.isSafeInteger(n)&&n>=0))
                 && (r.ex===undefined||(Array.isArray(r.ex)&&r.ex.every(x=>x&&string(x.kind)&&string(x.name)
                     && string(x.priority)&&string(x.effect)&&strings(x.details))))
                 && (!r.chars || Array.isArray(r.chars)) && (!r.name_ruby || string(r.name_ruby))
@@ -27,11 +32,16 @@ const KotoSync = (() => {
             const saved = await bridge(key).postMessage('');
             if (/^[a-f0-9]{40}\n/.test(saved)) {
                 const cached = parse(key, saved.slice(41));
-                // A v1.3 guest can have a valid offline catalog without EX fields.
+                // Backfill fields missing from older offline catalogs by stable unit ID.
                 if(key==='catalog'){
                     const bundled = new Map(rows.map(unit=>[unit.id,unit]));
                     for(const unit of cached){
-                        if(unit.ex===undefined)unit.ex=bundled.get(unit.id)?.ex;
+                        const current=bundled.get(unit.id);
+                        if(!current)continue;
+                        if(unit.charge===undefined&&current.leader)unit.leader=current.leader;
+                        for(const field of ['ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
+                            if(unit[field]===undefined)unit[field]=current[field];
+                        }
                         bundled.delete(unit.id);
                     }
                     cached.push(...bundled.values());

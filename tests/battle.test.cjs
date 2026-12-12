@@ -111,3 +111,39 @@ test('deck index and direct enumeration agree on disjoint openings and repeated 
         assert.deepEqual(summary(indexed),summary(small));
     }
 });
+test('hand count wins across boards and interchangeable units under every rank',async()=>{
+    const hand=[{...unit,comboBonus:3},{hiragana:'か',handSlot:3},null,null,null];
+    for(const rank of ['overall','sugo','combo','weak','longest','hit']){
+        const [first,second]=await solve({...opts,hand,rank});
+        assert.deepEqual(first.slots,[1]);
+        assert.equal(first.score.fromHand,1);
+        assert.equal(second.score.fromHand,0);
+        assert.ok(first.score.combo<second.score.combo);
+    }
+});
+test('bonus applies once per participating card and unlocks another card’s combo trigger',async()=>{
+    const board=['','い','','い','み','み',''];
+    const hand=[{hiragana:'あ',conditions:['6コンボ以上']},{hiragana:'か',comboBonus:2},{hiragana:'む',comboBonus:3}];
+    const [best]=await solve({...opts,board,hand});
+    assert.equal(best.words.length,4);
+    assert.equal(best.score.combo,6);
+    assert.equal(best.skills[0],'6コンボ以上');
+});
+test('themes are unique and belong only to words spanning the placed letter',()=>{
+    const {themesAt}=require('../ios/engine');
+    const map=new Map([...dictionary,['かい',['鳥','海']]]);
+    const words=find('あいかいみみみ');
+    assert.deepEqual(themesAt(words,0,map),['鳥','地名']);
+    assert.deepEqual(themesAt(words,2,map),['地名','鳥','海']);
+    assert.deepEqual(themesAt(words,5,map),[]);
+});
+test('a hand-heavy spelling found after the result cutoff still wins',async()=>{
+    const letters='あいうえおかきくけこ';
+    const board=['','','み','み','み','み','み'];
+    const map=new Map([...letters].flatMap(a=>[...letters].map(b=>[a+b,[]])));
+    const hand=[...letters].map((hiragana,i)=>({hiragana,handSlot:i>=8?i-8:-1,comboBonus:i<8?2:0}));
+    const results=await solve({...opts,map,board,hand});
+    assert.equal(results.length,15);
+    assert.deepEqual(results.slice(0,2).map(m=>m.score.fromHand),[2,2]);
+    assert.ok(results.slice(2).every(m=>m.score.fromHand===1));
+});

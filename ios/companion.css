@@ -9,7 +9,6 @@
 #companion :is(button,select) { font-size:13px; font-weight:650; cursor:pointer }
 #companion :is(input,select) { font-size:16px; width:100% }
 #companion input::placeholder { color:var(--muted); opacity:.85 }
-#companion input[type=checkbox] { width:20px; min-height:20px; height:20px; flex:none; accent-color:var(--blue) }
 #companion input[type=range] { padding:0; accent-color:var(--blue) }
 #companion button:active { transform:scale(.97) }
 #companion button:disabled { opacity:.56 }
@@ -100,3 +99,30 @@
 #companion #handList button { padding:6px; text-align:left; overflow-wrap:anywhere }
 #companion .hand button[aria-expanded=true] { outline:2px solid var(--blue) }
 #companion #handPicker:not(:empty) { border-block:1px solid var(--line); padding:6px 0 }
+
+/* One box per checkbox, including WebKit's native control area. */
+body :is(#companion,#mainContent) input[type=checkbox] {
+    appearance:none; -webkit-appearance:none; box-sizing:border-box; flex:none;
+    width:20px; height:20px; min-height:20px; padding:0; margin:0;
+    border:1.5px solid var(--muted); border-radius:5px; box-shadow:none;
+    background:var(--field); cursor:pointer;
+}
+body :is(#companion,#mainContent) input[type=checkbox]:checked {
+    border-color:#1459c7;
+    background:#1459c7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10l4 4 8-9' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat;
+}
+body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2px solid var(--blue); outline-offset:3px }
+#companion label.row { min-height:40px }
+#companion .deck-piece .counters { color:var(--muted); margin-top:1px; overflow-wrap:anywhere }
+#companion .deck-piece .bonus { font-weight:700; color:var(--blue); margin:0 }
+#companion .deck-piece .bonus:empty { display:none }
+#companion .deck-piece[aria-pressed=true] span { color:inherit }
+#companion #deckSkills h3:first-child { margin-top:0 }
+#companion .played { border-bottom:1px solid var(--line); padding-bottom:8px }
+#companion .source { display:inline-block; border-radius:6px; font-size:12px; padding:2px 6px; margin:0 3px 3px 0; color:white }
+#companion .held { background:#1462bd }
+#companion .reserve { background:#7541a6 }
+#companion .unit-themes { color:var(--ink) }
+#companion .word-info:not(:empty) { margin-top:8px; color:var(--blue) }
+#companion .skill-filters { justify-content:space-between; gap:6px; font-size:13px }
+#companion .skill-filters label { margin:0; gap:5px }

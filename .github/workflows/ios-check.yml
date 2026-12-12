@@ -18,7 +18,7 @@ jobs:
               try:
                   page=read(SITE+'character/'+uid+'/')
                   i=page.find('class="skill-card card-sugo')
-                  part=page[i:i+18000].split('class="skill-card ',1)[0]
+                  part=page[i+28:i+18000].split('class="skill-card ',1)[0]
                   print(uid, list(dict.fromkeys(re.findall(r'class="([^"]+)"',part)))[:45])
                   print(re.sub(r'\s+', ' ',re.sub('<img[^>]+>','',part))[430:1200])
                   if uid=='1566': print(re.findall(r'.{0,50}leader.{0,80}',page)[-10:])

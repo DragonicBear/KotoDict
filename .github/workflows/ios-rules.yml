@@ -14,10 +14,7 @@ jobs:
           import re,html
           def read(url):
               return urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=15).read().decode()
-          data=read("https://gamewith.jp/kotodaman/")
-          url=re.search(r"""href=['"]([^'"]+)['"][^>]*>ギミック・状態異常まとめ""",data)[1]
-          print(url)
-          body=read(url)
-          body=re.sub(r'<(script|style).*?</\1>','',body,flags=re.S)
-          print(' '.join(re.sub('<[^>]*>',' ',body).split())[:7000])
+          data=read('https://gamewith.jp/kotodaman/article/show/100531')
+          for s in re.findall(r'<img [^>]*>',data):
+              if 'gamewith' in s and ('ブロック' in s or 'マス' in s or 'article' in s): print(s[:220])
           PY

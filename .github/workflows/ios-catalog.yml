@@ -1,0 +1,20 @@
+name: Inspect Kotodaman character schema
+on:
+  push:
+    branches: [ios]
+    paths: [.github/workflows/ios-catalog.yml]
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check character feed
+        run: |
+          python3 - <<'PY'
+          from scripts.update_characters import *
+          data=json.load(urlopen(Request(URL,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.kotodaman-db.com/?post_type=character'}),timeout=60))
+          print(len(data),json.dumps(data[0],ensure_ascii=False)[:4000])
+          print(set(k for row in data for k in row))
+          PY

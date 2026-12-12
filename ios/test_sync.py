@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, json
 from playwright.sync_api import sync_playwright
 
-files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words']}
+files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words','catalog']}
 saved = {}
 errors = []
 requests = []
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(error))
     page.route('**/*',handle)
     page.expose_function('cache',lambda k,v: saved.update({k:v}) if v else saved.get(k,''))
-    page.add_init_script("""window.webkit={messageHandlers:Object.fromEntries(['words','characters']
+    page.add_init_script("""window.webkit={messageHandlers:Object.fromEntries(['words','characters','catalog']
         .map(k=>[k,{postMessage:v=>cache(k,v)}]))}""")
     page.goto('https://app.test/index.html')
     page.wait_for_selector('#mainContent')
@@ -39,7 +39,7 @@ with sync_playwright() as p:
     context.set_offline(False)
     page.wait_for_function("!KotoSync || document.querySelector('.app-header').nextElementSibling.hidden===false")
     for _ in range(100):
-        if len(saved)==2: break
+        if len(saved)==3: break
         page.wait_for_timeout(100)
     assert all(saved[k][41:]==v for k,v in files.items())
     context.set_offline(True)
@@ -48,11 +48,12 @@ with sync_playwright() as p:
     before = saved.copy()
     files['characters']='[{}]'
     files['words']='broken'
+    files['catalog']='[{}]'
     requests.clear()
     context.set_offline(False)
     for _ in range(100):
-        if len(requests)>=3: break
+        if len(requests)>=5: break
         page.wait_for_timeout(100)
     page.wait_for_timeout(500)
-    assert len(requests)==3 and saved==before and not errors, (requests,errors)
+    assert len(requests)==5 and saved==before and not errors, (requests,errors)
     print('Offline startup, reconnect, full data sync, offline reload and invalid update checks passed')

@@ -6,7 +6,11 @@ const KotoSync = (() => {
     const strings = value => Array.isArray(value) && value.every(string);
     function parse(key, text) {
         const rows = JSON.parse(text);
-        const valid = key === 'words'
+        const valid = key === 'catalog'
+            ? r => r && string(r.id) && string(r.name) && string(r.hiragana) && strings(r.gimmick_en)
+                && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
+                && (!r.chars || Array.isArray(r.chars)) && (!r.name_ruby || string(r.name_ruby))
+            : key === 'words'
             ? r => Array.isArray(r) && string(r[0]) && r[0] && string(r[1]) && strings(r[3]) && strings(r[4] || [])
             : r => r && string(r.name) && r.name && string(r.hiragana);
         if (!Array.isArray(rows) || !rows.length || !rows.every(valid)) throw Error('Invalid dictionary');
@@ -24,7 +28,7 @@ const KotoSync = (() => {
                 versions[key] = saved.slice(0, 40);
             }
         } catch (_) { /* Keep the bundled copy. */ }
-        if (++loaded === 2) setTimeout(check, 0);
+        if (++loaded === 3) setTimeout(check, 0);
         return rows;
     }
 
@@ -42,7 +46,7 @@ const KotoSync = (() => {
         const file = tree.find(f => f.path === key + '.json');
         if (!file || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Missing file');
         if (versions[key] === file.sha) return;
-        const text = await get('https://raw.githubusercontent.com/' + repo + '/main/' + file.path + '?v=' + file.sha);
+        const text = await get('https://raw.githubusercontent.com/' + repo + (key === 'catalog' ? '/ios-catalog/' : '/main/') + file.path + '?v=' + file.sha);
         const bytes = new TextEncoder().encode(text);
         if (bytes.length !== file.size) throw Error('Incomplete download');
         if (window.crypto?.subtle) {
@@ -64,17 +68,24 @@ const KotoSync = (() => {
     notice.onclick = () => location.reload();
     document.addEventListener('DOMContentLoaded', () => document.querySelector('.app-header').after(notice));
     async function check() {
-        if (busy || loaded !== 2 || document.hidden || !navigator.onLine) return;
+        if (busy || loaded !== 3 || document.hidden || !navigator.onLine) return;
         busy = true;
         last = Date.now();
         try {
             const {tree} = JSON.parse(await get('https://api.github.com/repos/' + repo + '/git/trees/main'));
-            await Promise.allSettled(['words','characters'].map(key => update(key, tree)));
+            const results=await Promise.allSettled([
+                update('words',tree),update('characters',tree),
+                get('https://api.github.com/repos/'+repo+'/git/trees/ios-catalog')
+                    .then(s=>update('catalog',JSON.parse(s).tree))
+            ]);
+            if(results.some(r=>r.status!=='fulfilled'))return false;
+            try{localStorage.setItem('kd-sync',JSON.stringify(Date.now()))}catch{}
+            return true;
         } catch (_) { /* Retry on reconnect or next check. */ }
         finally { busy = false; }
     }
     window.addEventListener('online', check);
     document.addEventListener('visibilitychange', () => { if (Date.now()-last > 60000) check(); });
     setInterval(check, 15 * 60000);
-    return {load};
+    return {load,check};
 })();

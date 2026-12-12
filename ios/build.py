@@ -11,11 +11,12 @@ app = work/'Payload/KotoDict.app'
 app.mkdir(parents=True)
 # Link only the system APIs used by main.m. All implementations come from iOS.
 libs = {
-    '/usr/lib/libSystem.B.dylib': ('dyld_stub_binder', ''),
+    '/usr/lib/libSystem.B.dylib': ('dyld_stub_binder _dispatch_async _dispatch_get_global_queue __dispatch_main_q __NSConcreteStackBlock __Block_object_assign __Block_object_dispose', ''),
     '/usr/lib/libobjc.A.dylib': ('__objc_empty_cache _objc_alloc _objc_alloc_init _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_msgSend _objc_release _objc_setProperty_nonatomic', ''),
     'CoreFoundation': ('___CFConstantStringClassReference', ''),
-    'Foundation': ('_NSHomeDirectory', 'NSObject NSBundle NSString'),
-    'UIKit': ('_UIApplicationMain', 'UIResponder UIScreen UIViewController UIWindow'),
+    'Foundation': ('_NSHomeDirectory', 'NSObject NSBundle NSString NSData NSArray NSDictionary'),
+    'Vision': ('', 'VNRecognizeTextRequest VNImageRequestHandler'),
+    'UIKit': ('_UIApplicationMain _UIImagePNGRepresentation', 'UIPasteboard UIResponder UIScreen UIViewController UIWindow UISelectionFeedbackGenerator'),
     'WebKit': ('', 'WKWebView WKWebViewConfiguration WKContentWorld')
 }
 stubs = []
@@ -38,8 +39,10 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.2.1',CFBundleVersion='4',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.3.0',CFBundleVersion='5',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
+    NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
+    NSCameraUsageDescription='Capture a board to read its letters on this device.',
     UILaunchScreen={},UIRequiresFullScreen=True,CFBundleIconFiles=['Icon60','Icon76','Icon83'])
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 icon = Image.new('RGB',(512,512),'#ffdf72')
@@ -63,6 +66,26 @@ for key,request in [('words',"fetch('https://raw.githubusercontent.com/DragonicB
     sha = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
     (app/(key+'.js')).write_bytes(f'window.sha_{key}="{sha}";window.koto_{key}='.encode()+data+b';')
 assert 'fetch(' not in html
+# Inject the companion after initialization, where the solver's indexes are ready.
+assert html.count('init();})')==1 and html.count('    ld(),')==1
+html=html.replace('    ld(),','    ld(), KotoSync.load("catalog").then(rows=>window.KotoCatalog=rows),')
+html=html.replace('init();})','''const known=new Set(characters.map(c=>c.name+'|'+c.hiragana));
+for(const c of window.KotoCatalog){
+    if(!known.has(c.name+'|'+c.hiragana))characters.push({name:c.name,hiragana:c.hiragana});
+}
+init();
+startCompanion({characters,words:d,find:fw,map:wordThemeMap,kana:normalizeKanaInput,
+    boardInputs:pi,deckInputs:ri,themes:getAllThemes(),
+    refresh:()=>{cc.clear();persistAppState();scheduleSearch()}});
+})''')
+data=(root/'ios/catalog.json').read_bytes()
+sha=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+(app/'catalog.js').write_bytes(f'window.sha_catalog="{sha}";window.koto_catalog='.encode()+data+b';')
+shutil.copy(root/'ios/companion.css',app)
+html=html.replace('</head>', '<link rel="stylesheet" href="companion.css"><script src="catalog.js"></script></head>')
+for script in ['engine','scanner','japanese','companion']:
+    shutil.copy(root/('ios/'+script+'.js'),app)
+    html=html.replace('</head>', f'<script src="{script}.js"></script></head>')
 html = html.replace('</head>', '<script src="sync.js"></script></head>')
 (app/'index.html').write_text(html)
 with zipfile.ZipFile('KotoDict.ipa','w',zipfile.ZIP_DEFLATED) as archive:

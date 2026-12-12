@@ -30,6 +30,7 @@ typedef struct { double x,y,w,h; } Rect;
 - (id)loadFileURL:(id)url allowingReadAccessToURL:(id)directory;
 @end
 #include "cache.h"
+#include "vision.h"
 @interface WKWebViewConfiguration : NSObject
 - (WKUserContentController *)userContentController;
 @end
@@ -39,7 +40,25 @@ typedef struct { double x,y,w,h; } Rect;
 @implementation KotoDelegate
 - (void)userContentController:(id)controller didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, id))reply {
+    if ([[message name] isEqualToString:@"pasteImage"]) {
+        id image=[[UIPasteboard generalPasteboard] image];
+        id result=image ? [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0] : @"";
+        reply(result ?: @"",(id)0);
+        return;
+    }
+    if ([[message name] isEqualToString:@"readCell"]) {
+        readCell([message body],reply);
+        return;
+    }
+    if ([[message name] isEqualToString:@"feedback"]) {
+        UISelectionFeedbackGenerator *feedback=[[UISelectionFeedbackGenerator alloc] init];
+        [feedback selectionChanged];
+        [feedback release];
+        reply(@"ok",(id)0);
+        return;
+    }
     id file = [[message name] isEqualToString:@"words"] ? @"Library/KotoWords.json" : @"Library/KotoCharacters.json";
+    if ([[message name] isEqualToString:@"catalog"]) file=@"Library/KotoCatalog.json";
     id path = [NSHomeDirectory() stringByAppendingPathComponent:file];
     NSString *text = [message body];
     if ([text isEqualToString:@""]) {
@@ -59,6 +78,10 @@ typedef struct { double x,y,w,h; } Rect;
     WKUserContentController *scripts = [config userContentController];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"words"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"characters"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"readCell"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"feedback"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"catalog"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"pasteImage"];
     WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
     [controller setView:web];
     [window setRootViewController:controller];

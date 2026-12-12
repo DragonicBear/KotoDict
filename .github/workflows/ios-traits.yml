@@ -13,11 +13,13 @@ jobs:
       - run: |
           python3 - <<'PY'
           from ios.catalog import *
-          for uid in ['1964','5374','2015','1984']:
-              page=read(SITE+'character/'+uid+'/')
-              print(uid)
-              for part in page.split('class="skill-card ')[1:]:
-                  if part.startswith(('card-blessing','card-charge')):
-                      print(plain(part)[:900])
+          feed=json.loads(read(URL))
+          print(list(feed[0]))
+          for uid in ['1964','5374','2015','1725']:
+              obj=next(u for u in feed if str(u['id'])==uid)
+              print(uid,{k:v for k,v in obj.items() if 'group' in k})
+              for part in read(SITE+'character/'+uid+'/').split('class="skill-card ')[1:]:
+                  if part.startswith('card-blessing'):
+                      print(re.findall('.{0,80}コンボ＋.{0,35}',plain(part)))
               time.sleep(1)
           PY

@@ -1,0 +1,25 @@
+name: Validate detail parser on unusual character pages
+on:
+  push:
+    branches: [ios]
+    paths: [.github/workflows/ios-check.yml]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python3 - <<'PY'
+          from ios.catalog import *
+          for uid in ['1933','1964','1971','2339']:
+              time.sleep(2)
+              try:
+                  page=read(SITE+'character/'+uid+'/')
+                  i=page.find('class="skill-card card-sugo')
+                  print(uid,i,re.findall(r'.{0,75}条件</span>.{0,45}',page)[:2])
+                  print(page[i:i+900].replace('\n',' ') if i>=0 else re.findall(r'.{0,75}すごわざ.{0,110}',page)[-6:])
+                  print(details(page)['conditions'])
+              except Exception as e: print(uid,e)
+          PY

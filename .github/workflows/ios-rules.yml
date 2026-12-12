@@ -22,3 +22,10 @@ jobs:
                   print(uid,re.findall(r'.{0,10}(?:ブロック|マス|ガード|ブレイカー|バルーン|トゲ|地雷|ビリビリ|レーザー).{0,95}',text)[:10])
               except Exception as e:print(e)
           PY
+          data=read("https://gamewith.jp/kotodaman/")
+          url=re.search(r"""href=['"]([^'"]+)['"][^>]*>ギミック・状態異常まとめ""",data)[1]
+          print(url)
+          body=read(url)
+          body=re.sub(r'<(script|style).*?</\1>','',body,flags=re.S)
+          print(' '.join(re.sub('<[^>]*>',' ',body).split())[:7000])
+          PY

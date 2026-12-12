@@ -41,14 +41,26 @@ def details(html):
         return plain(match[1]) if match else ''
     card=html.split('class="skill-card card-sugo"',1)[-1].split('class="skill-card ',1)[0]
     conditions=[plain(c.replace('<span class="cond-and">',' + <span>')) for c in re.findall(r'class="condition-line">(.*?)</div>',card,re.S)]
-    if not conditions or 'class="skill-card card-sugo"' not in html:
-        raise ValueError('Missing condition')
+    if 'class="skill-card card-sugo"' not in html:
+        raise ValueError('Missing skill')
+    # Some cards list effects without a trigger. Keep the trigger unknown.
+    headings=[plain(h) for h in re.findall(r'<li class="tab-btn[^"]*"[^>]*>(.*?)</li>',card,re.S)]
+    effects=[]
+    panel=-1
+    for hit in re.finditer(r'<div class="tab-panel[^"]*"|class="skill-effect-line[^"]*">(.*?)</div>',card,re.S):
+        if hit[1] is None:
+            panel+=1
+            continue
+        label=headings[panel]+' · ' if 0<=panel<len(headings) else ''
+        effects.append(label+plain(hit[1]).replace('（詳細はこちら）','').strip())
+    if not effects and not conditions:
+        raise ValueError('Empty skill')
     return dict(attribute=field(r'<dt>属性</dt>.*?<dd>(.*?)</dd>'),
                 race=field(r'<dt>種族</dt>.*?<dd>(.*?)</dd>'),
                 leader=field(r'badge-leader">.*?class="skill-text[^"]*">(.*?)</div>'),
                 skill=field(r'skill-proper-name">(.*?)</span>',card),
                 conditions=conditions,
-                effects=[plain(s).replace('（詳細はこちら）','') for s in re.findall(r'class="skill-effect-line">(.*?)</div>',card,re.S)][:6])
+                effects=effects,checked=int(time.time()))
 
 def fetch(uid):
     time.sleep(1)
@@ -68,8 +80,11 @@ def main():
         uid=str(int(item['id']))
         units[uid]={**cache.get(uid,{}),**basic,'id':uid,**{k:item.get(k) for k in
             ['thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
-    missing=[k for k,u in units.items() if not u.get('conditions')]
-    publish(list(units.values()))
+    missing=[k for k,u in units.items() if 'conditions' not in u or not u.get('effects')]
+    # Revisit a bounded batch of older cards on each update.
+    stale=sorted((k for k,u in units.items() if k not in missing and time.time()-u.get('checked',0)>30*86400),
+                 key=lambda k:units[k].get('checked',0))
+    missing.extend(stale[:15])
     # Small parallelism, pause between requests and checkpoint for incremental updates.
     with ThreadPoolExecutor(max_workers=3) as pool:
         for i in range(0,len(missing),45):
@@ -77,7 +92,8 @@ def main():
             successes=0
             for uid,result in pool.map(fetch,batch):
                 if result:
-                    units[uid].update(result)
+                    # If a redesigned page loses a field, preserve its previous data.
+                    units[uid].update({k:v for k,v in result.items() if v or not units[uid].get(k)})
                     successes+=1
             if not successes: raise ValueError('No detail pages parsed')
             publish(list(units.values()))

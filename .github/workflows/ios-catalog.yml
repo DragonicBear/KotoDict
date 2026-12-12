@@ -5,12 +5,31 @@ on:
     paths: [.github/workflows/ios-catalog.yml, ios/catalog.py]
 permissions:
   contents: write
+  actions: read
+concurrency: ios-catalog-updates
 jobs:
   catalog:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+      - run: python3 -m unittest ios.test_catalog
+      - name: Backfill alternate skill layouts while initial import finishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin ios-catalog
+          git show FETCH_HEAD:catalog.json > /tmp/snapshot.json
+          python3 - <<'PY'
+          from ios.catalog import *
+          rows=json.loads(Path('/tmp/snapshot.json').read_text())
+          done=max(i for i,r in enumerate(rows) if 'conditions' in r)
+          ids=[r['id'] for r in rows[:done] if not r.get('effects')]
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              patch={k:v for k,v in pool.map(fetch,ids) if v}
+          Path('/tmp/patch.json').write_text(json.dumps(patch))
+          PY
+          while [ "$(gh run view 48952142063 --json status -q .status)" != completed ]; do sleep 20; done
       - name: Load previous catalog
         run: |
           if git ls-remote --exit-code origin refs/heads/ios-catalog; then
@@ -18,4 +37,16 @@ jobs:
             git show FETCH_HEAD:catalog.json > /tmp/previous.json
             echo "BASE=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-      - run: python3 -m ios.catalog
+      - run: |
+          python3 - <<'PY'
+          from ios.catalog import *
+          rows=json.loads(Path('/tmp/previous.json').read_text())
+          patch=json.loads(Path('/tmp/patch.json').read_text())
+          for row in rows:
+              if row['id'] in patch:
+                  row.update(patch[row['id']])
+          Path('/tmp/previous.json').write_text(json.dumps(rows))
+          publish(rows)
+          PY
+          git fetch origin ios-catalog
+          BASE=$(git rev-parse FETCH_HEAD) python3 -m ios.catalog

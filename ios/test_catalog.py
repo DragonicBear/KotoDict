@@ -1,0 +1,28 @@
+import unittest
+from ios.catalog import details
+
+CARD = '''<dt>属性</dt><dd><img alt="火"></dd><dt>種族</dt><dd>神</dd>
+<div class="skill-card card-sugo"><span class="skill-proper-name">技</span>'''
+
+
+class CatalogTests(unittest.TestCase):
+    def test_conjunction_and_alternatives(self):
+        row=details(CARD+'''<div class="condition-line">4文字以上</div>
+        <div class="condition-line">2文字以上 <span class="cond-and"> </span> 8コンボ以上</div>
+        <div class="skill-effect-line">敵に<img alt="火属性">攻撃</div>
+        <div class="skill-card card-other"><div class="condition-line">unrelated</div>''')
+        self.assertEqual(row['attribute'],'火')
+        self.assertEqual(row['race'],'神')
+        self.assertEqual(row['conditions'],['4文字以上','2文字以上 + 8コンボ以上'])
+        self.assertEqual(row['effects'],['敵に火属性攻撃'])
+
+    def test_shift_cards_do_not_invent_conditions(self):
+        row=details(CARD+'''<li class="tab-btn is-active">通常</li><li class="tab-btn ">特殊</li>
+        <div class="tab-panel is-active"><div class="skill-effect-line shift-effect">攻撃</div></div>
+        <div class="tab-panel"><div class="skill-effect-line shift-effect">回復</div></div>''')
+        self.assertEqual(row['effects'],['通常 · 攻撃','特殊 · 回復'])
+        self.assertEqual(row['conditions'],[])
+
+    def test_missing_skill_is_rejected(self):
+        with self.assertRaises(ValueError):
+            details('<div>4文字以上</div>')

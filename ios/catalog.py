@@ -128,7 +128,7 @@ def main():
         units[uid]={**cache.get(uid,{}),**basic,'id':uid,
             'passiveCombo':sum(combo(item.get(key) or []) or 0 for key in ('trait1_jp','trait2_jp')),
             'blessingCombo':combo(item.get('blessing_jp') or []),**{k:item.get(k) for k in
-            ['rar_d','thumb_url','name_ruby','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
+            ['rar_d','thumb_url','name_ruby','group_jp','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
     missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u or 'charge' not in u]
     missing.sort(key=lambda uid: {'grand':0,'dream':0,'miracle':1,'legend':2,'special':3}.get(units[uid]['rar_d'],4))
     if not missing: publish(list(units.values()))

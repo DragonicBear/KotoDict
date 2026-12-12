@@ -39,3 +39,23 @@ class CatalogTests(unittest.TestCase):
         <div class="skill-card card-charge"><div class="ex-detail-text">Charge</div>'''
         self.assertEqual(ex_skills(page),[dict(kind='サーチ',name='Sample',priority='(神種族優先)',effect='説明',details=['詳細 次の行'])])
         self.assertEqual(ex_skills(CARD),[])
+
+    def test_all_leader_lines_and_charge_cost(self):
+        from ios.catalog import deck_skills
+        row=deck_skills('''<div class="skill-card card-charge">
+        <div class="ex-header-line"><span>技</span> (必要チャージ: 50)</div>
+        <div class='skill-effect-line'>手札の<img alt="木属性">に付与</div>
+        <div class="skill-card card-leader"><div class="leader-effect-line">HP</div>
+        <div class="leader-effect-line">ATK</div>
+        <div class="skill-card card-trait mb-trait"><div class="skill-effect-line">コンボ＋1</div>
+        <div class="skill-card card-blessing"><div class="skill-effect-line">コンボ＋2</div>''')
+        self.assertEqual(row['leader'],'HP ATK')
+        self.assertEqual(row['charge'],['技 (必要チャージ: 50) 手札の木属性に付与'])
+        self.assertEqual(row['traits'],['コンボ＋1'])
+
+    def test_generic_combo_marker_does_not_double_count(self):
+        from ios.catalog import combo
+        self.assertEqual(combo(['コンボ＋','コンボ＋2']),2)
+        self.assertEqual(combo(['コンボ＋1']),1)
+        self.assertEqual(combo(['コンボ数']),0)
+        self.assertIsNone(combo(['コンボ＋']))

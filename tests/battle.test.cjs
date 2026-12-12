@@ -174,3 +174,26 @@ test('natural solutions win ties and a revealed Search candidate cannot also use
     assert.deepEqual(await solve({...opts,hand,ex,tiles:['copy']}),[]);
     assert.equal((await solve({...opts,ex:{letters:true,guard:true}}))[0].ex,null);
 });
+test('trial pins keep exact units, bonuses, and word triggers even on a completed board',async()=>{
+    const hand=[{...unit,id:'a',comboBonus:2},{...unit,id:'b'}];
+    const board=['','い','','い','み','み','み'];
+    const pins=[{id:'b',c:'あ'}];
+    const [best]=await solve({...opts,hand,board,pins});
+    assert.deepEqual(best.slots,[1,0]);
+    assert.equal(best.score.combo,6);
+    assert.equal(best.skills[0],'テーマ「鳥」');
+    pins[2]={id:'a',c:'か'};
+    assert.deepEqual(await solve({...opts,hand,board,pins}),[best]);
+    pins[2]={id:'b',c:'か'};
+    assert.deepEqual(await solve({...opts,hand,board,pins}),[]);
+});
+test('a trial consumes at most one EX and respects wall boundaries',async()=>{
+    const {partialWords,plays}=require('../ios/engine');
+    const board=['','い','','い','み','み','み'],hand=[{id:'a',hiragana:'あ'},{id:'b',hiragana:'む'}];
+    const pins=[{id:'a',c:'あ'},null,{id:'b',c:'か'}],ex={letters:true,guard:true};
+    assert.equal(partialWords(board,['','wall'],pins,find).length,3);
+    assert.equal(partialWords(board,[],pins.slice(0,1),find).length,1);
+    assert.equal((await solve({...opts,board,hand,pins,ex}))[0].ex.kind,'letters');
+    assert.deepEqual(await solve({...opts,board,hand,pins,ex,tiles:['copy']}),[]);
+    assert.deepEqual(plays(hand[0],'copy',ex,['か']),[{c:'あ',kind:'guard'}]);
+});

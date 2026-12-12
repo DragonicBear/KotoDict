@@ -15,6 +15,14 @@ The ios branch packages an unsigned arm64 app for iOS 15+. The website remains o
 - **Deck analysis** shows repeated letters, gimmick counts and the percentage of top one-tile continuations covered on the current board. Replacement ranking gives three points per shared enabled letter and two per shared ability. Use the owned filter for replacements you have. Exporting transfers ordinary kana to the solver, replacing its twelve slots.
 - **More** includes language, automatic appearance, tap feedback and dictionary status. Skill text stays in Japanese. The solver may still show English in some dynamic messages.
 
+## Try placements
+
+In Battle, enter the fixed tiles and choose your hand or Full Deck. Tap an open tile on the trial board below Find moves, choose a unit and tap a kana. Small text on each kana previews new words. A star marks an EX requirement. All Letters has a separate expandable list. You can also tap an unplaced letter on any suggested move to try that unit and letter.
+
+**Words now** shows dictionary matches spanning played tiles, even with an incomplete hand. Previews respect walls. The ranked list automatically recalculates full moves from the remaining units and letters, checking all gimmick and EX constraints. A partial word can exist even when no complete move is possible.
+
+Tap a trial tile to edit or remove it. Undo restores the preceding trial and Reset starts over. Trials are local to the current Battle screen. Changing the board, gimmicks, EX availability or turn clears the trial. They never change saved quests or consume an EX in the app.
+
 ## EX skills in Battle
 
 Battle lists EX providers from the active deck and hand. Expand EX skills to disable unavailable providers. The solver spends at most one EX per result and prefers saving it when the hand count and scores tie. A star marks the affected tile. The result identifies the provider, target and letter. Mark **EX used this turn** after spending any EX. **Next turn** clears this mark and the Search choice. Provider availability stays as set.

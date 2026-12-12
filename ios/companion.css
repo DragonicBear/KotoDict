@@ -132,3 +132,20 @@ body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2
 #companion #searchPick { margin-top:7px }
 #companion .ex-note { background:var(--field); padding:8px 10px; border-radius:11px; font-size:13px }
 #companion .ex-note b { color:var(--blue) }
+#companion #trial { scroll-margin-block:12px }
+#companion #trial h2 { font-size:17px; margin-right:auto }
+#companion #trial .spread { margin:0 0 5px }
+#companion #trial .spread button { padding-inline:9px }
+#companion .seven button:is(.mine,[data-place]) { padding:3px 0; font-size:clamp(16px,5vw,24px); line-height:1.2 }
+#companion .seven button.mine { border-color:var(--blue); color:var(--blue) }
+#companion .seven button[data-place][aria-pressed=true] { color:white }
+#companion .seven button.mine:disabled { opacity:1; border-style:dashed }
+#companion .seven button.mine.lit { color:#3f3106; background:#ffe796; border-color:#c6a02b }
+#companion .trial-units { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; max-height:212px; overflow:auto }
+#companion .trial-units button { text-align:left; font-size:12px; padding:8px; overflow-wrap:anywhere }
+#companion .trial-units button[aria-pressed=true] small { color:inherit }
+#companion #trialKana button { min-width:42px; padding:6px; font-size:18px }
+#companion #trialKana details { margin-bottom:8px }
+#companion .formed b { color:var(--blue) }
+#companion #trialKana button small { font-size:11px; color:var(--blue); overflow-wrap:anywhere; max-width:140px }
+#companion #trialKana .row { align-items:stretch }

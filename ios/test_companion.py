@@ -253,5 +253,46 @@ with sync_playwright() as p:
     tab('battle')
     assert 'ダシュリ' in a.inner_text('.hand')
     assert '手札' in a.inner_text('#content')
+    # A four-opening board with interchangeable readings and an EX guard.
+    a.evaluate("""()=>{
+        const state=JSON.parse(localStorage.getItem('kd-battle-1'));
+        Object.assign(state,{lang:'en',hand:['1820','1709','2769','3927'],squad:['1827','1837'],
+            board:['し','ん','','','','','し'],tiles:['','','copy','','','',''],exOff:[],exUsed:false,fullDeck:false});
+        localStorage.setItem('kd-battle-1',JSON.stringify(state));
+    }""")
+    a.reload()
+    a.set_viewport_size({'width':390,'height':844})
+    tab('battle')
+    a.click('[data-place="2"]')
+    a.click('[data-trial-unit="1"]')
+    assert 'しんよ' in a.inner_text('[data-letter="よ"]')
+    a.click('[data-letter="よ"]')
+    a.wait_for_selector('#moves article')
+    assert 'しんよ' in a.inner_text('.formed')
+    assert all(x.startswith('B') for x in a.locator('#moves article .mine:first-of-type small').all_inner_texts())
+    a.click('[data-place="3"]')
+    assert not a.locator('[data-trial-unit="1"]').count()
+    assert 'しんよう' in a.inner_text('[data-letter="う"]')
+    a.click('[data-letter="う"]')
+    a.wait_for_selector('#moves article')
+    assert 'しんよう' in a.inner_text('.formed')
+    assert a.locator('#moves article').first.locator('[data-pin]:disabled').count()==2
+    a.locator('[data-pin="0,2"]').click()
+    a.wait_for_selector('#moves article')
+    assert a.locator('#trial .mine').count()==3
+    a.click('#undoPin')
+    assert a.locator('#trial .mine').count()==2
+    a.click('[data-place="3"]')
+    a.click('#removePin')
+    assert a.locator('#trial .mine').count()==1
+    a.click('#clearPins')
+    assert not a.locator('#trial .mine').count()
+    assert a.locator('#quickBoard input').nth(2).input_value()==''
+    assert a.inner_text('[data-tile="2"]')=='Cop'
+    a.click('[data-place="3"]')
+    a.click('#trialKana summary')
+    for width in [320,390,768]:
+        a.set_viewport_size({'width':width,'height':844})
+        no_overflow()
     assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

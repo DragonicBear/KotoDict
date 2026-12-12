@@ -128,11 +128,36 @@ const BattleEngine = (() => {
         }
         return byDepth;
     }
+    // Shared by the trial board and the solver. Fixed-block checks that
+    // depend on complete words still run when scoring the move.
+    function plays(unit,tile,ex,alphabet=[]){
+        const safe=guards(unit,tile);
+        const natural=new Set([...unit.hiragana].filter(c=>kana.test(c)&&allowed(unit,c,tile)));
+        const result=[];
+        if(unit.searchOnly){
+            if(safe&&ex.search)for(const c of natural)result.push({c,kind:'search'});
+            return result;
+        }
+        if(safe||ex.guard)for(const c of natural)result.push({c,kind:safe?null:'guard'});
+        if(safe&&ex.letters)for(const c of alphabet)if(!natural.has(c))result.push({c,kind:'letters'});
+        return result;
+    }
+    function partialWords(board,tiles,pins,find){
+        const text=board.map((c,p)=>c||pins[p]?.c||'·').join('');
+        return find(text).filter(w=>!crosses(w,tiles)&&pins.some((pin,p)=>pin&&covers(w,p)));
+    }
     // Search each distinct spelling once. Then match the kana to unique cards.
     // This avoids re-running dictionary lookup for interchangeable deck members.
-    async function solve({board,hand,tiles=[],rank,weakness,find,map,ex={},cancel=()=>false}){
+    async function solve({board,hand,tiles=[],rank,weakness,find,map,ex={},pins=[],cancel=()=>false}){
         const holes=board.flatMap((x,i)=>x?[]:[i]);
         if(!holes.length||holes.length>4||tiles.some((g,i)=>g&&!options(board[i]).includes(g)))return [];
+        // Keep pinned tiles as plays so their words, abilities and EX cost count.
+        const reserved=new Set();
+        for(const [p,pin] of pins.entries()){
+            if(!pin)continue;
+            if(!holes.includes(p)||reserved.has(pin.id))return [];
+            reserved.add(pin.id);
+        }
         const inHand=hand.map(u=>Number(u?.handSlot>=0));
         const bonus=hand.map(u=>u?.comboBonus||0);
         // A choice has an ordinary pool and a pool that spends the turn's EX.
@@ -146,15 +171,11 @@ const BattleEngine = (() => {
                 pool.get(c).push({id,kind});
             }
             hand.forEach((u,id)=>{
-                if(!u)return;
-                const safe=guards(u,tiles[p]);
-                const natural=new Set([...u.hiragana].filter(c=>kana.test(c)&&allowed(u,c,tiles[p])));
-                if(u.searchOnly){
-                    if(safe&&ex.search)for(const c of natural)add(c,id,'search');
-                    return;
+                const pin=pins[p];
+                if(!u||(pin?pin.id!==u.id:reserved.has(u.id)))return;
+                for(const {c,kind} of plays(u,tiles[p],ex,alphabet)){
+                    if(!pin||c===pin.c)add(c,id,kind);
                 }
-                if(safe||ex.guard)for(const c of natural)add(c,id,safe?null:'guard');
-                if(safe&&ex.letters)for(const c of alphabet)if(!natural.has(c))add(c,id,'letters');
             });
             return [...pool].map(([letter,entries])=>{
                 entries.sort((a,b)=>Number(!!a.kind)-Number(!!b.kind)||inHand[b.id]-inHand[a.id]||bonus[b.id]-bonus[a.id]);
@@ -313,6 +334,6 @@ const BattleEngine = (() => {
         const traits=new Set(units.flatMap(u=>u.gimmick_en||[]));
         return {letters,traits};
     }
-    return {options,solve,themesAt,activation,guards,allowed,missing,coverage};
+    return {options,solve,plays,partialWords,themesAt,activation,guards,allowed,missing,coverage};
 })();
 if(typeof module!=='undefined') module.exports=BattleEngine;

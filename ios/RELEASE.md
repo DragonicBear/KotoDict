@@ -1,10 +1,8 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-- Battle uses at most one EX per move. Each suggestion identifies the provider and marks the target tile with a star. All Letters preserves the target’s own guards. Grant All Guards and All Gimmicks protect one target and grant breaker coverage.
-- Use **EX used this turn** to stop EX suggestions and **Next turn** to restore them. Expand EX skills to control which providers are available.
-- In A–D mode, select a Search candidate offered in game to plan a swap. Full Deck already considers all roster members. Draw Control and Act Again are listed for reference.
-- Units shows group memberships and supports filtering and text search, including 彩々の人 and 彩々のひと.
-- Only your saved decks appear in the preset picker. Previously saved copies are preserved.
-- Dictionary updates are manual. Go to **More → Check for updates**, then reload to apply changes. Existing offline copies remain available.
+- Open **Battle → Try placements** and tap a **＋** tile. Choose a unit to preview the words each kana would form, then tap a kana to play it.
+- **Words now** shows words on the partial board. Ranked moves refresh automatically and keep your exact placements, including unit abilities, combo bonuses and EX requirements.
+- Tap a letter in a suggested move to try just that placement. Tap a played tile to replace or remove it. **Undo** reverses the last edit and **Reset** clears the trial.
+- Trials are temporary. Your hand, fixed letters, gimmicks and saved quest boards stay intact.
 
-Browser tests simulate the native iOS services. Physical-device testing is pending.
+Word previews show dictionary matches. Complete moves check the full board for guards, breakers and the one-EX limit. Tested in a browser with simulated iOS services. Physical-device testing is pending.

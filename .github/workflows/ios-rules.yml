@@ -15,6 +15,10 @@ jobs:
           def read(url):
               return urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=15).read().decode()
           data=read('https://gamewith.jp/kotodaman/article/show/100531')
-          for s in re.findall(r'<img [^>]*>',data):
-              if 'gamewith' in s and ('ブロック' in s or 'マス' in s or 'article' in s): print(s[:220])
+          from io import BytesIO
+          from PIL import Image
+          imgs=list(dict.fromkeys(re.findall(r'https://img.gamewith.jp/img/[0-9a-f]+\.(?:jpg|png)',data)))
+          for i,url in enumerate(imgs[:25]):
+              im=Image.open(BytesIO(urlopen(url).read()))
+              print(i,url,im.size)
           PY

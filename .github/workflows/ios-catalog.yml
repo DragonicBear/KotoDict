@@ -15,9 +15,9 @@ jobs:
           python3 - <<'PY'
           from scripts.update_characters import *
           import re
-          data=json.load(urlopen(URL))
+          data=json.load(urlopen(Request(URL,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.kotodaman-db.com/?post_type=character'})))
           for uid in [26,data[-1]['id']]:
-              html=urlopen(f'https://www.kotodaman-db.com/character/{uid}/',timeout=45).read().decode()
+              html=urlopen(Request(f'https://www.kotodaman-db.com/character/{uid}/',headers={'User-Agent':'Mozilla/5.0'}),timeout=45).read().decode()
               i=html.find('class="skill-card card-sugo')
               print(html[i:i+2300].replace('\n',' '))
               j=html.find('<dt>種族')

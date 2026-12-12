@@ -14,11 +14,12 @@ jobs:
           import re,html
           def read(url):
               return urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=15).read().decode()
-          for url in ['https://gamewith.jp/kotodaman/','https://kotodaman.jp/','https://kotodaman.jp/help/','https://kotodaman.jp/faq/']:
-              try:
-                  data=read(url);print(url,len(data))
-                  for link,label in re.findall(r'<a [^>]*?href="([^"]+)"[^>]*>(.*?)</a>',data,re.S):
-                      title=re.sub('<[^>]+>','',label).strip()
-                      if re.search('ギミック|初心者|ブロック|遊び方|ヘルプ|シールド|よくある|解説|FAQ',title):print(link,title[:65])
-              except Exception as e:print(e)
+          def links(url):
+              data=read(url)
+              print(url,len(data))
+              for link,label in re.findall(r'<a [^>]*?href="([^"]+)"[^>]*>(.*?)</a>',data,re.S):
+                  title=re.sub(r'\s+',' ',re.sub('<[^>]+>','',label)).strip()
+                  if title and ('faq' in url or 'ギミック' in title or '初心者' in title):print(link[:110],title[:50])
+          links('https://faq.kotodaman.jp/?site_domain=default')
+          links('https://faq.kotodaman.jp/category/search?keyword=シールド&site_domain=default'.replace('シールド','%E3%82%B7%E3%83%BC%E3%83%AB%E3%83%89'))
           PY

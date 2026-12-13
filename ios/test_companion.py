@@ -13,7 +13,6 @@ with sync_playwright() as p:
     a.route('**/*',lambda r:r.fulfill(path=Path(r.request.url.split('test/')[1])) if r.request.url.startswith('https://app.test/') else r.abort())
     a.add_init_script("""let n=0; window.webkit={messageHandlers:{
         readCell:{postMessage:async()=>''},
-        translate:{postMessage:async text=>{window.translated=decodeURIComponent(text)}},
         feedback:{postMessage:async()=>true}
     }}""")
     a.add_init_script("""if(!localStorage.getItem('kotodict-app-state-v1'))
@@ -49,8 +48,7 @@ with sync_playwright() as p:
     a.click('#filtersSection summary')
     a.select_option('#sortSelect','asc')
     a.locator('.result-item').first.click()
-    a.click('#translateWords')
-    assert 'し' in a.evaluate('window.translated')
+    assert not a.locator('#translateWords').count()
     a.click('#closeWordsPopup')
     a.reload()
     a.wait_for_selector('#resultList .result-item')
@@ -418,6 +416,12 @@ with sync_playwright() as p:
     a.select_option('#tier','')
     a.select_option('#scope','owned')
     assert a.locator('.tier-label').all_text_contents()==['Standard','Special','Legend','Grand','Collab · Special','Collab','Collab · Dream','Collab · Miracle']
+    for _ in range(2):
+        colours=a.eval_on_selector_all('.tier-label b','els=>els.map(el=>getComputedStyle(el).color)')
+        assert len(set(colours))==7,colours
+        assert a.locator('.element-label').count()==8
+        assert a.eval_on_selector('[data-element="火"]','el=>getComputedStyle(el).color')!=a.eval_on_selector('[data-element="天"]','el=>getComputedStyle(el).color')
+        a.click('#colorModeToggle')
     a.select_option('#scope','all')
     a.fill('#unitQuery','イィタル＆ヨヨヨミ')
     card=a.locator('[data-family="1707"]')
@@ -425,8 +429,7 @@ with sync_playwright() as p:
     card.locator('.switch-form').click()
     assert 'イィタル＆ヨヨヨミ' in card.inner_text()
     card.locator('summary').first.click()
-    card.locator('.translate').first.click()
-    assert 'イィタル' in a.evaluate('window.translated')
+    assert not a.locator('.translate,[data-ja]').count()
     card.locator('.team').click()
     tab('deck')
     a.click('[data-member="4"]')

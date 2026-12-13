@@ -51,7 +51,12 @@ function startCompanion({characters,words,find,map,kana,themes}) {
     state.exTurn=normalizeEX(state.exTurn);
     const collab=t('Collab','コラボ');
     const tiers={none:t('Standard','通常'),special:t('Special','スペシャル'),legend:t('Legend','レジェンド'),grand:t('Grand','グランド'),collab,dream:t('Dream','ドリーム'),miracle:t('Miracle','ミラクル')};
-    const tierLabel=u=>[u.collab&&collab,!(u.collab&&u.rar_d==='none')&&tiers[u.rar_d]].filter(Boolean).join(' · ');
+    const elementLabel=u=>u.attribute?`<b class="element-label" data-element="${esc(u.attribute)}">${esc(u.attribute)}</b>`:'';
+    function tierLabel(u){
+        const keys=u.collab?['collab']:[];
+        if(tiers[u.rar_d]&&(!u.collab||u.rar_d!=='none'))keys.push(u.rar_d);
+        return keys.map(key=>`<b data-tier="${esc(key)}">${esc(tiers[key])}</b>`).join(' · ');
+    }
     const displayName=u=>forms.get(u.id)?.some(v=>v.id!==u.id&&v.name===u.name)?u.fullName:u.name;
     function switchControl(u){
         const group=forms.get(u.id);
@@ -67,18 +72,6 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             reconcileForms();save();refresh();
         };
     }
-    function translate(text){
-        return `<button class="translate" data-ja="${esc(text)}">${t('Translate','英訳')} · Google ↗</button>`;
-    }
-    const skillText=u=>[u.fullName||u.name,u.attribute,u.race,...u.group_jp||[],u.skill,...u.conditions||[],...u.effects||[],
-        ...u.traits||[],u.leader,...u.charge||[],...(u.ex||[]).flatMap(x=>[x.name,x.effect,...x.details])].filter(Boolean).join('\n');
-    document.addEventListener('click',async e=>{
-        const button=e.target.closest('[data-ja],#translateWords');
-        if(!button)return;
-        const text=button.dataset.ja||[...button.closest('.words-popup').querySelectorAll('.word-text,.word-themes')].map(x=>x.textContent).join('\n');
-        try{await window.webkit.messageHandlers.translate.postMessage(encodeURIComponent(text))}
-        catch{button.textContent=t('Translation unavailable','翻訳できません')}
-    });
     const letters=new Set(units.flatMap(u=>[...u.hiragana]));
     const skills=u=>u?.conditions?.join(' / ')||t('Unverified','未確認');
     const available=u=>[...u.hiragana].filter(c=>!state.disabled[u.id]?.includes(c)).join('');
@@ -501,7 +494,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
                 const pool=scope==='deck'?roster():visibleUnits().filter(u=>scope==='all'||state.owned.includes(u.id));
                 const matches=pool.filter(u=>!unavailable.has(u.id)).filter(u=>!q||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading));
                 const list=$('#handList');
-                list.innerHTML=matches.slice(0,60).map(u=>`<button class="pick" data-unit="${esc(u.id)}">${esc(u.name)}<small>${esc(available(u))} · ${esc(u.attribute)}</small></button>`).join('')||t('No matches','該当なし');
+                list.innerHTML=matches.slice(0,60).map(u=>`<button class="pick" data-unit="${esc(u.id)}">${esc(u.name)}<small>${esc(available(u))} · ${elementLabel(u)}</small></button>`).join('')||t('No matches','該当なし');
                 list.scrollTop=0;
                 all('[data-unit]').forEach(btn=>btn.onclick=()=>select(btn.dataset.unit));
             }
@@ -632,7 +625,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             article.querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',show&&x===b));
             article.querySelectorAll('.seven > *').forEach((x,i)=>x.classList.toggle('lit',show&&i>=l&&i<=r));
             const word=b.textContent.replace('★ ',''),labels=(map.get(word)||[]).join(' · ');
-            article.querySelector('.word-info').innerHTML=show?esc(labels)+' '+translate(word+' '+labels):'';
+            article.querySelector('.word-info').textContent=show?labels:'';
         });
     }
 
@@ -688,10 +681,10 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             ${u.traits.map(s=>`<p class="rule">${esc(s)}</p>`).join('')}</details>`:'';
     }
     function leaderInfo(u,preview=false){
-        return `<h3>${preview?t('Leader preview','リーダー候補'):t('Leader skill','リーダーとくせい')} · ${esc(u.name)}</h3><p class="rule">${esc(u.leader||t('No skill listed','記載なし'))}</p>${u.leader?translate(u.leader):''}`;
+        return `<h3>${preview?t('Leader preview','リーダー候補'):t('Leader skill','リーダーとくせい')} · ${esc(u.name)}</h3><p class="rule">${esc(u.leader||t('No skill listed','記載なし'))}</p>`;
     }
     function charges(team){
-        const list=team.flatMap(u=>(u.charge||[]).map(s=>`<p class="rule"><b>${esc(u.name)}</b><br>${esc(s)}</p>${translate(s)}`));
+        const list=team.flatMap(u=>(u.charge||[]).map(s=>`<p class="rule"><b>${esc(u.name)}</b><br>${esc(s)}</p>`));
         return `<h3>${t('Charge skills','チャージスキル')} · ${list.length}</h3>${list.join('')}`;
     }
     function deckPage(){
@@ -715,7 +708,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
           ${team.length?`<p class="hint">${t('Tap a unit for abilities, blessings and leader options.','タップでとくせい・祝福・リーダー設定。')}</p>`:''}
           <div class="deck-grid-ios">${team.map((u,i)=>`<button class="deck-piece" data-member="${i}" aria-pressed="false">
           <small>${i===0?t('Leader','リーダー'):String(i+1).padStart(2,'0')}${u.ex?.length?' · EX':''}</small><strong>${esc(displayName(u))}</strong>
-          <small>${esc(tierLabel(u))}</small><span>${esc(u.hiragana)}</span>
+          <small>${elementLabel(u)} ${tierLabel(u)}</small><span>${esc(u.hiragana)}</span>
           <span class="counters">${esc(u.gimmick_en.map(g=>types[g]).join(' · ')||'—')}</span>
           <span class="bonus">${bonusLabel(u)}</span></button>`).join('')}</div>
           <div id="memberControls"></div>
@@ -787,7 +780,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             const box=$('#memberControls'),open=b.getAttribute('aria-pressed')!=='true';
             all('[data-member]').forEach(x=>x.setAttribute('aria-pressed',open&&x===b));
             if(!open){box.replaceChildren();return}
-            box.innerHTML=`<h3>${esc(u.fullName||u.name)}</h3>${switchControl(u)}${translate(skillText(u))}<p>${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
+            box.innerHTML=`<h3>${esc(u.fullName||u.name)}</h3>${switchControl(u)}<p>${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
              ${comboControls(u)}${abilities(u)}${i?leaderInfo(u,true):''}
              <div class="row"><button id="promote" ${i?'':'disabled'}>${t('Set leader','リーダーにする')}</button>
              <button id="dropMember">${t('Remove','外す')}</button></div>`;
@@ -825,7 +818,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
           <summary>${esc(DeckTools.exName(type,jp))} × ${list.length}</summary>
           ${list.map(({unit,skill})=>`<div class="rule"><b>${esc(unit.name)} · ${esc(skill.name)}</b>
           <small>${esc(skill.priority)}</small>
-          ${[skill.effect,...skill.details].filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')}${translate([skill.name,skill.effect,...skill.details].join('\n'))}</div>`).join('')}
+          ${[skill.effect,...skill.details].filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')}</div>`).join('')}
         </details>`).join('')}
         <p class="hint">${total?t('Tap a skill to see who provides it and how it works. Counts show the number of copies in this deck.','タップで所持キャラと効果を確認できます。所持数は効果の重複を示しません。'):t('No EX skills listed for this selection.','選択中のEXスキルはありません。')}</p>
         ${unknown.length?`<small>${t('Unverified','未確認')} · ${esc(unknown.join('、'))}</small>`:''}`;
@@ -868,6 +861,8 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             const el=$('#element').value,race=$('#race').value;
             const group=$('#group').value,groupQuery=groupKey(q);
             const tier=$('#tier').value,sort=$('#unitSort').value;
+            $('#tier').dataset.tier=tier;
+            $('#element').dataset.element=el;
             const matches=visibleUnits().filter(u=>{
                 if(tier==='collab'?!u.collab:tier&&(tier!==u.rar_d||tier==='none'&&u.collab))return false;
                 if(group&&!u.group_jp?.includes(group))return false;
@@ -903,8 +898,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
                 card.innerHTML=`<details><summary>
                 <span class="portrait letter-avatar" aria-hidden="true">${esc(u.hiragana[0])}</span>
                 ${portrait&&navigator.onLine?`<img class="portrait" alt="" referrerpolicy="no-referrer" src="${esc(u.thumb_url)}">`:''}
-                <div class="grow">${esc(displayName(u))}<small class="tier-label">${esc(tierLabel(u))}</small><small class="unit-meta">${esc(u.attribute)} ${esc(u.race)}　${esc(u.hiragana)}</small></div></summary>
-                ${translate(skillText(u))}
+                <div class="grow">${esc(displayName(u))}<small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small></div></summary>
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
                 <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
                 ${u.group_jp?.length?`<p class="groups"><b>${t('Groups','グループ')}</b> · ${esc(u.group_jp.join(' · '))}</p>`:''}

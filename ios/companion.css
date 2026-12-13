@@ -183,8 +183,6 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #mainContent #savePattern:disabled { opacity:.45 }
 #mainContent .pattern-save-row { margin:0 }
 #mainContent #patternHistoryStatus { margin-bottom:12px }
-#companion .unit-card .tier-label { color:var(--blue); font-weight:700 }
-#companion .translate { font-size:13px; padding:6px 12px; margin:4px 0 }
 #companion #review .scan-letter { width:64px; flex:none }
 #companion #review .scan-unit { min-width:0; width:0; flex:1 }
 #companion .mark-row { margin-top:-6px }
@@ -194,3 +192,28 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion #placedList span { overflow-wrap:anywhere }
 #companion #quickBoard .observed { background:var(--blue) }
 #companion #quickBoard .observed::placeholder { color:white; opacity:1 }
+
+/* Paired foreground and tint values keep the game's hues readable over glass. */
+#companion [data-element="火"] { --day:#b12122; --night:#ff9184; --tint:#ffe4dd; --shade:#50242e }
+#companion [data-element="水"] { --day:#0063a6; --night:#74d5ff; --tint:#d7f2ff; --shade:#0d3656 }
+#companion [data-element="木"] { --day:#24721a; --night:#a5ed79; --tint:#e0f9cd; --shade:#1e422a }
+#companion [data-element="光"] { --day:#915100; --night:#ffda57; --tint:#fff3b3; --shade:#493312 }
+#companion [data-element="闇"] { --day:#872298; --night:#f19cff; --tint:#f9e2ff; --shade:#492052 }
+#companion [data-element="冥"] { --day:#48205d; --night:#c3a1ec; --tint:#e6daf1; --shade:#2d1541 }
+#companion [data-element="天"] { --day:#8440a8; --night:#f6dfff; --tint:#fff5ff; --shade:#553f71 }
+#companion [data-element="虹"] { --day:#48216d; --night:#fff; --tint:linear-gradient(115deg,#ffd6e2,#fff1b5,#b9f7ec,#d7d4ff); --shade:linear-gradient(115deg,#832c53,#754500,#006253,#40398b) }
+#companion [data-tier="none"] { --day:#44536b; --night:#d1dcec; --tint:#e5ebf2; --shade:#2c3a52 }
+#companion [data-tier="special"] { --day:#6532ad; --night:#cdb6ff; --tint:linear-gradient(#f1dfff,#d5ebff); --shade:#362763 }
+#companion [data-tier="legend"] { --day:#9b4604; --night:#ffb964; --tint:linear-gradient(#f3e2ff,#ffebcb); --shade:#482953 }
+#companion [data-tier="grand"] { --day:#ac241c; --night:#ff9980; --tint:linear-gradient(#ffdfd8,#ffe6ad); --shade:#561e26 }
+#companion [data-tier="collab"] { --day:#724318; --night:#f4c89d; --tint:#f9e7d2; --shade:#453226 }
+#companion [data-tier="dream"] { --day:#836100; --night:#ffec88; --tint:linear-gradient(#fff,#fff3ab); --shade:#453a1e }
+#companion [data-tier="miracle"] { --day:#006d77; --night:#8bf6ff; --tint:linear-gradient(#fff,#aff7fa); --shade:#0b444e }
+#companion :is(b[data-element],b[data-tier],#tier,#element) { color:var(--day,var(--ink)) }
+:root[data-theme=dark] #companion :is(b[data-element],b[data-tier],#tier,#element) { color:var(--night,var(--ink)) }
+#companion :is(b[data-element],b[data-tier]) {
+    background:var(--tint); display:inline-block; padding:1px 6px; margin-block:1px;
+    font-weight:800; line-height:1.45; border-radius:5px; box-shadow:inset 0 0 0 1px #1e204913;
+}
+:root[data-theme=dark] #companion :is(b[data-element],b[data-tier]) { background:var(--shade); box-shadow:inset 0 0 0 1px #ffffff20 }
+#companion b.element-label { padding-inline:5px; clip-path:polygon(22% 0,78% 0,100% 50%,78% 100%,22% 100%,0 50%) }

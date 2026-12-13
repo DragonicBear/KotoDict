@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>KotoDict · Kotodaman Board Solver</title>
@@ -173,6 +173,11 @@
         }
     </style>
     <script>
+        // Mobile Safari can ignore viewport scale limits.
+        if (navigator.maxTouchPoints > 0) {
+            document.addEventListener('gesturestart', event => event.preventDefault(), { passive: false });
+        }
+
         // Apply the saved theme before painting; private browsing may block storage.
         try { if(localStorage.getItem('kotodict-theme')==='dark') document.documentElement.dataset.theme='dark'; } catch(e) {}
     </script>

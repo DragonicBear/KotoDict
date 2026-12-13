@@ -8,7 +8,7 @@
     --paper: #fffdf7;
 }
 html, body { position: static; height: auto; min-height: 100%; overflow-x: clip; }
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; touch-action: pan-x pan-y; }
 body { color: var(--ink); background: var(--paper); overscroll-behavior: auto; }
 #app { height: auto; overflow: visible; padding: 28px 20px 60px; }
 .container { max-width: 900px; padding: 0; background: transparent; box-shadow: none; margin-bottom: 0; }

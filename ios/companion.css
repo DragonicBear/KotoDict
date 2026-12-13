@@ -154,7 +154,7 @@ body :is(#companion,#mainContent) input[type=checkbox]:focus-visible { outline:2
 #companion #trialDraw:not(:empty) { margin-bottom:12px; border-bottom:1px solid var(--line) }
 
 /* Leave the last row reachable above the floating tab bar and home indicator. */
-html { scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
+html { touch-action:pan-x pan-y; scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
 body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion nav {
     position:fixed; z-index:80; bottom:calc(9px + env(safe-area-inset-bottom));

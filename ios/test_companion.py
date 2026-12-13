@@ -20,6 +20,8 @@ with sync_playwright() as p:
             board:Array(7).fill('ぬ'),deck:{boxes:['ぬ']},requireAllBoard:true,pattern:'"sai"',lengths:[],themes:[]
         }));""")
     a.goto('https://app.test/index.html')
+    viewport=a.get_attribute('meta[name=viewport]','content')
+    assert all(rule in viewport for rule in ('width=device-width','minimum-scale=1','maximum-scale=1','user-scalable=no','viewport-fit=cover'))
     def tab(key):a.click('[data-page='+key+']')
     def no_overflow():
         bad=a.evaluate("""[...document.querySelectorAll('#companion *')].filter(

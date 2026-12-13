@@ -39,7 +39,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.18.1',CFBundleVersion='21',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.18.2',CFBundleVersion='22',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',
@@ -56,6 +56,10 @@ shutil.copy(root/'ios/glass.css',app)
 shutil.copy(root/'pattern-history.js',app)
 shutil.copy(root/'ios/sync.js',app)
 html = (root/'index.html').read_text().replace('</head>','<style>#app {padding-top:calc(12px + env(safe-area-inset-top))}</style><link rel="stylesheet" href="glass.css"></head>')
+# Lock the guest web view to device width, keeping safe-area insets on rotation.
+viewport='width=device-width, initial-scale=1.0, viewport-fit=cover'
+assert html.count(viewport)==1
+html=html.replace(viewport,'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
 # Classic scripts work under file:// without enabling cross-origin file access.
 for key,request in [('words',"fetch('https://raw.githubusercontent.com/DragonicBear/KotoDict/refs/heads/main/words.json')"),('characters',"fetch('characters.json',{cache:'no-cache'})")]:
     expr = request+".then(r=>{if(!r.ok)throw Error('e');return r.json();})"

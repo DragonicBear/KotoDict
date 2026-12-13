@@ -25,7 +25,15 @@ typedef struct { double x,y,w,h; } Rect;
 @interface UIViewController : UIResponder
 - (void)setView:(id)view;
 @end
+@interface UIPinchGestureRecognizer : NSObject
+- (void)setEnabled:(_Bool)enabled;
+@end
+@interface UIScrollView : UIResponder
+- (UIPinchGestureRecognizer *)pinchGestureRecognizer;
+- (void)setBouncesZoom:(_Bool)enabled;
+@end
 @interface WKWebView : UIResponder
+- (UIScrollView *)scrollView;
 - (id)initWithFrame:(Rect)frame configuration:(id)configuration;
 - (id)loadFileURL:(id)url allowingReadAccessToURL:(id)directory;
 @end
@@ -34,6 +42,7 @@ typedef struct { double x,y,w,h; } Rect;
 #include "downloads.h"
 @interface WKWebViewConfiguration : NSObject
 - (WKUserContentController *)userContentController;
+- (void)setIgnoresViewportScaleLimits:(_Bool)ignore;
 @end
 @interface KotoDelegate : UIResponder
 @property(nonatomic,retain) UIWindow *window;
@@ -84,6 +93,7 @@ typedef struct { double x,y,w,h; } Rect;
     self.window = window;
     UIViewController *controller = [[UIViewController alloc] init];
     id config = [[WKWebViewConfiguration alloc] init];
+    [config setIgnoresViewportScaleLimits:0];
     WKUserContentController *scripts = [config userContentController];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"github"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"portrait"];
@@ -97,6 +107,8 @@ typedef struct { double x,y,w,h; } Rect;
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"catalog"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"pasteImage"];
     WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
+    [[web scrollView] setBouncesZoom:0];
+    [[[web scrollView] pinchGestureRecognizer] setEnabled:0];
     [controller setView:web];
     [window setRootViewController:controller];
     [window makeKeyAndVisible];

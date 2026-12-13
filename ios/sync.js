@@ -10,6 +10,9 @@ const KotoSync = (() => {
             ? r => r && string(r.id) && string(r.name) && string(r.hiragana) && strings(r.gimmick_en)
                 && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
                 && strings(r.group_jp||[])
+                && ['shiftTags','shiftNames'].every(k=>r[k]===undefined||strings(r[k]))
+                && ['fullName','rar_d'].every(k=>r[k]===undefined||string(r[k]))
+                && (r.collab===undefined||typeof r.collab==='boolean')
                 && (r.leader===undefined||string(r.leader))
                 && (r.charge===undefined||strings(r.charge))
                 && (r.traits===undefined||strings(r.traits))
@@ -39,7 +42,7 @@ const KotoSync = (() => {
                         const current=bundled.get(unit.id);
                         if(!current)continue;
                         if(unit.charge===undefined&&current.leader)unit.leader=current.leader;
-                        for(const field of ['ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
+                        for(const field of ['fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
                             if(unit[field]===undefined)unit[field]=current[field];
                         }
                         bundled.delete(unit.id);

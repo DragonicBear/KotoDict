@@ -1,11 +1,16 @@
 import unittest
-from ios.catalog import details
+from ios.catalog import details, collaboration, shift_names
 
 CARD = '''<dt>属性</dt><dd><img alt="火"></dd><dt>種族</dt><dd>神</dd>
 <div class="skill-card card-sugo"><span class="skill-proper-name">技</span>'''
 
 
 class CatalogTests(unittest.TestCase):
+    def test_shift_and_event_metadata(self):
+        self.assertEqual(shift_names('<div>モードシフト先：<a>夜・アイ</a></div>'), ['夜・アイ'])
+        self.assertTrue(collaboration({'events':['jujutsu-kaisen']}))
+        self.assertFalse(collaboration({'events':['anniversary']}))
+
     def test_conjunction_and_alternatives(self):
         row=details(CARD+'''<div class="condition-line">4文字以上</div>
         <div class="condition-line">2文字以上 <span class="cond-and"> </span> 8コンボ以上</div>

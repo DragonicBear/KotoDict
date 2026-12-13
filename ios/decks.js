@@ -27,7 +27,7 @@ const DeckTools=(()=>{
             if(!Array.isArray(unit.ex)){unknown.push(unit.name);continue}
             if(unit.ex.length) providers++;
             for(const skill of unit.ex){
-                const type=skill.kind||skill.name;
+                const type=skill.kind==='全ギミック対応'?'全ギミック付与':skill.kind||skill.name;
                 if(!groups.has(type))groups.set(type,[]);
                 groups.get(type).push({unit,skill});
                 total++;
@@ -36,7 +36,7 @@ const DeckTools=(()=>{
         return {total,providers,groups,unknown};
     }
     const labels={'サーチ':'Search','ドロー操作':'Draw Control','全文字付与':'All Letters','再行動':'Act Again',
-        '全ギミック付与':'Grant All Guards','全ギミック対応':'All Gimmicks'};
+        '全ギミック付与':'Grant All Guards','全ギミック対応':'Grant All Guards'};
     const exName=(name,jp)=>jp?name:labels[name]||name;
     return {title,raidCombo,passiveBonus,savePreset,exSummary,exName};
 })();

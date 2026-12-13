@@ -13,6 +13,7 @@ with sync_playwright() as p:
     a.route('**/*',lambda r:r.fulfill(path=Path(r.request.url.split('test/')[1])) if r.request.url.startswith('https://app.test/') else r.abort())
     a.add_init_script("""let n=0; window.webkit={messageHandlers:{
         readCell:{postMessage:async()=>''},
+        translate:{postMessage:async text=>{window.translated=decodeURIComponent(text)}},
         feedback:{postMessage:async()=>true}
     }}""")
     a.add_init_script("""if(!localStorage.getItem('kotodict-app-state-v1'))
@@ -48,6 +49,8 @@ with sync_playwright() as p:
     a.click('#filtersSection summary')
     a.select_option('#sortSelect','asc')
     a.locator('.result-item').first.click()
+    a.click('#translateWords')
+    assert 'し' in a.evaluate('window.translated')
     a.click('#closeWordsPopup')
     a.reload()
     a.wait_for_selector('#resultList .result-item')
@@ -261,7 +264,7 @@ with sync_playwright() as p:
     tab('battle')
     a.click('#handOnly')
     a.click('#solve')
-    assert 'All Gimmicks' in a.locator('.ex-note').first.inner_text()
+    assert 'Grant All Guards' in a.locator('.ex-note').first.inner_text()
     assert '3 / 3' in a.inner_text('#exCount')
     a.select_option('#exUsed','1827-0')
     assert '2 / 3' in a.inner_text('#exCount')
@@ -364,5 +367,49 @@ with sync_playwright() as p:
     for width in [320,390,768]:
         a.set_viewport_size({'width':width,'height':844})
         no_overflow()
+    assert not errors,errors
+    a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
+        squad:['26','1827','1837','5374'],hand:['','','','']}))""")
+    a.reload()
+    tab('battle')
+    a.click('#scan')
+    for i,c in enumerate('たむまう'):
+        x=round(591*(i+.5)/4)
+        draw.ellipse((x-41,973,x+41,1055),fill='#eeeeff',outline='white',width=3)
+        draw.text((x,1010),c,anchor='mm',font=font,fill='#0a1946',stroke_width=2,stroke_fill='white')
+    img=BytesIO()
+    screen.save(img,format='JPEG',quality=85)
+    a.set_input_files('#scanner input[type=file]',{'name':'screen.jpg','mimeType':'image/jpeg','buffer':img.getvalue()})
+    a.click('#recognize')
+    a.wait_for_selector('#applyBoth')
+    observed=a.locator('.scan-letter').evaluate_all('els=>els.map(el=>el.value)')
+    assert observed==list('たむまう'),observed
+    for width in [320,390]:
+        a.set_viewport_size({'width':width,'height':844})
+        no_overflow()
+    a.click('#applyBoth')
+    assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).hand")==['26','1827','1837','5374']
+    tab('units')
+    a.select_option('#tier','collab')
+    a.select_option('#unitSort','tier')
+    assert 'Miracle' in a.locator('.tier-label').first.inner_text()
+    a.select_option('#tier','')
+    a.fill('#unitQuery','イィタル＆ヨヨヨミ')
+    card=a.locator('[data-family="1707"]')
+    assert card.count()==1
+    card.locator('.switch-form').click()
+    assert 'イィタル＆ヨヨヨミ' in card.inner_text()
+    card.locator('summary').first.click()
+    card.locator('.translate').first.click()
+    assert 'イィタル' in a.evaluate('window.translated')
+    card.locator('.team').click()
+    tab('deck')
+    a.click('[data-member="4"]')
+    a.click('#memberControls .switch-form')
+    assert 'ヨヨヨミ＆イィタル' in a.inner_text('[data-member="4"]')
+    a.reload()
+    tab('units')
+    a.select_option('#scope','squad')
+    assert 'ヨヨヨミ＆イィタル' in card.inner_text()
     assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

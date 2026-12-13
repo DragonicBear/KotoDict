@@ -15,15 +15,21 @@ typedef struct { double x,y,w,h; } Rect;
 - (id)URLForResource:(id)name withExtension:(id)ext;
 @end
 @interface NSURL : NSObject
++ (id)URLWithString:(id)url;
 - (id)URLByDeletingLastPathComponent;
 @end
 @interface UIWindow : NSObject
 - (id)initWithFrame:(Rect)frame;
+- (id)rootViewController;
 - (void)setRootViewController:(id)controller;
 - (void)makeKeyAndVisible;
 @end
 @interface UIViewController : UIResponder
 - (void)setView:(id)view;
+- (void)presentViewController:(id)controller animated:(_Bool)animated completion:(void (^)(void))done;
+@end
+@interface SFSafariViewController : UIViewController
+- (id)initWithURL:(id)url;
 @end
 @interface WKWebView : UIResponder
 - (id)initWithFrame:(Rect)frame configuration:(id)configuration;
@@ -40,6 +46,15 @@ typedef struct { double x,y,w,h; } Rect;
 @implementation KotoDelegate
 - (void)userContentController:(id)controller didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, id))reply {
+    if ([[message name] isEqualToString:@"translate"]) {
+        NSURL *url=[NSURL URLWithString:[@"https://translate.google.com/?sl=ja&tl=en&op=translate&text=" stringByAppendingString:[message body]]];
+        if (!url) { reply((id)0,@"Invalid text"); return; }
+        id browser=[[SFSafariViewController alloc] initWithURL:url];
+        [[self.window rootViewController] presentViewController:browser animated:1 completion:0];
+        [browser release];
+        reply(@"ok",(id)0);
+        return;
+    }
     if ([[message name] isEqualToString:@"pasteImage"]) {
         id image=[[UIPasteboard generalPasteboard] image];
         id result=image ? [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0] : @"";
@@ -76,6 +91,7 @@ typedef struct { double x,y,w,h; } Rect;
     UIViewController *controller = [[UIViewController alloc] init];
     id config = [[WKWebViewConfiguration alloc] init];
     WKUserContentController *scripts = [config userContentController];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"translate"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"words"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"characters"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"readCell"];

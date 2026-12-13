@@ -176,3 +176,14 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #mainContent .text-filter-input { font-size:16px }
 #mainContent .text-filter-label { white-space:nowrap }
 #mainContent #clearBtn { padding:0; min-width:34px; height:34px; border:0; border-radius:50%; background:var(--field); color:var(--muted); font-size:21px }
+
+#mainContent .text-filter-container { gap:6px; padding-inline:10px }
+#mainContent #textSearch { min-width:0; flex:1 }
+#mainContent #savePattern { display:grid; place-items:center; padding:0; flex:0 0 38px; height:38px; border:0; border-radius:50%; background:var(--field); color:var(--blue) }
+#mainContent #savePattern:disabled { opacity:.45 }
+#mainContent .pattern-save-row { margin:0 }
+#mainContent #patternHistoryStatus { margin-bottom:12px }
+#companion .unit-card .tier-label { color:var(--blue); font-weight:700 }
+#companion .translate { font-size:13px; padding:6px 12px; margin:4px 0 }
+#companion #review .scan-letter { width:64px; flex:none }
+#companion #review .scan-unit { min-width:0; width:0; flex:1 }

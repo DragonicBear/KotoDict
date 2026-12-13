@@ -14,7 +14,8 @@ libs = {
     '/usr/lib/libSystem.B.dylib': ('dyld_stub_binder _dispatch_async _dispatch_get_global_queue __dispatch_main_q __NSConcreteStackBlock __Block_object_assign __Block_object_dispose', ''),
     '/usr/lib/libobjc.A.dylib': ('__objc_empty_cache _objc_alloc _objc_alloc_init _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_msgSend _objc_release _objc_setProperty_nonatomic', ''),
     'CoreFoundation': ('___CFConstantStringClassReference', ''),
-    'Foundation': ('_NSHomeDirectory', 'NSObject NSBundle NSString NSData NSArray NSDictionary'),
+    'Foundation': ('_NSHomeDirectory', 'NSURL NSObject NSBundle NSString NSData NSArray NSDictionary'),
+    'SafariServices': ('', 'SFSafariViewController'),
     'Vision': ('', 'VNRecognizeTextRequest VNImageRequestHandler'),
     'UIKit': ('_UIApplicationMain _UIImagePNGRepresentation', 'UIPasteboard UIResponder UIScreen UIViewController UIWindow UISelectionFeedbackGenerator'),
     'WebKit': ('', 'WKWebView WKWebViewConfiguration WKContentWorld')
@@ -39,7 +40,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.10.0',CFBundleVersion='12',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.11.0',CFBundleVersion='13',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',
@@ -84,7 +85,13 @@ html=(html[:html.index('<details id="boardSection"')]+search_markup
       +html[html.index("document.getElementById('loadingMsg').style.display='block';"):])
 html=html.replace('<span class="section-number" aria-hidden="true">03</span>', '')
 html=html.replace('id="textSearch" class=', 'id="textSearch" enterkeyhint="search" class=')
-html=html.replace('aria-describedby="patternHelp">','aria-describedby="patternHelp"><button id="clearBtn" type="button" aria-label="Clear search">×</button>')
+html=html.replace(section('<p class="section-help" id="patternHelp">','<span id="patternHistoryStatus"'),'')
+html=html.replace('aria-describedby="patternHelp">','''>
+<button id="clearBtn" type="button" aria-label="Clear search">×</button>
+<button type="button" id="savePattern" aria-label="Save pattern" title="Save pattern" disabled>
+<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4Q5 2 7 2H17Q19 2 19 4V21L12 16Z M9 9H15 M12 6V12"/></svg></button>''')
+html=html.replace('<span id="patternHistoryStatus"', '<div class="pattern-save-row"><span id="patternHistoryStatus"')
+html=html.replace('<button class="close-btn" id="closeWordsPopup">','<button class="close-btn" id="translateWords">Translate · Google ↗</button><button class="close-btn" id="closeWordsPopup">')
 html=html.replace('>Pattern</label>', '>Word search</label>')
 assert html.count('init();})')==1 and html.count('    ld(),')==1
 html=html.replace('    ld(),','    ld(), KotoSync.load("catalog").then(rows=>window.KotoCatalog=rows),')
@@ -101,7 +108,7 @@ sha=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
 (app/'catalog.js').write_bytes(f'window.sha_catalog="{sha}";window.koto_catalog='.encode()+data+b';')
 shutil.copy(root/'ios/companion.css',app)
 html=html.replace('</head>', '<link rel="stylesheet" href="companion.css"><script src="catalog.js"></script></head>')
-for script in ['engine','decks','quests','glyphs','scanner','japanese','companion']:
+for script in ['engine','decks','quests','glyphs','forms','hand-reader','scanner','japanese','companion']:
     shutil.copy(root/('ios/'+script+'.js'),app)
     html=html.replace('</head>', f'<script src="{script}.js"></script></head>')
 html = html.replace('</head>', '<script src="sync.js"></script></head>')

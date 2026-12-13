@@ -90,10 +90,37 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         more:'M4 12h.1m7.9 0h.1m7.9 0h.1'
     };
     root.innerHTML=`<nav aria-label="${t('Main navigation','メニュー')}">`+Object.entries(pages).map(([id,label])=>
-        `<button data-page="${id}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${id==='more'?4:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>${label}</button>`).join('')+
+        `<button data-page="${id}" aria-label="${label}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${id==='more'?4:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg><span>${label}</span></button>`).join('')+
         '</nav><p id="storage" hidden>Storage unavailable · 保存できません</p><div id="content"></div>';
     const content=$('#content');
+    const nav=$('nav');
+    let anchor=0;
+    function expandTabs(){
+        anchor=0;
+        nav.classList.remove('compact');
+    }
+    // Clamp rubber-band overscroll. Track the last turning point so tiny
+    // reversals during a swipe don't repeatedly resize the tab bar.
+    window.addEventListener('scroll',()=>{
+        const limit=document.documentElement.scrollHeight-window.innerHeight;
+        const y=Math.max(0,Math.min(window.scrollY,limit));
+        if(y<=12){expandTabs();return}
+        if(nav.classList.contains('compact')){
+            anchor=Math.max(anchor,y);
+            if(anchor-y>=16){nav.classList.remove('compact');anchor=y}
+        }else{
+            anchor=Math.min(anchor,y);
+            if(y>=64&&y-anchor>=32){nav.classList.add('compact');anchor=y}
+        }
+    },{passive:true});
+    nav.addEventListener('focusin',e=>{
+        if(CSS.supports('selector(:focus-visible)')&&e.target.matches(':focus-visible')){
+            nav.classList.remove('compact');
+            anchor=window.scrollY;
+        }
+    });
     function page(name) {
+        expandTabs();
         revision++; current=name;
         all('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===name));
         document.body.classList.toggle('alt-page',name!=='solver');

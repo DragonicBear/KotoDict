@@ -54,6 +54,38 @@ with sync_playwright() as p:
     a.wait_for_selector('#resultList .result-item')
     assert a.input_value('#textSearch')=='し--'
     assert a.input_value('#sortSelect')=='asc'
+    # The dock shrinks only on deliberate downward scrolling. Keep names,
+    # selection and full touch targets when visual labels disappear.
+    a.evaluate('scrollTo(0,0)')
+    nav=a.locator('#companion nav')
+    a.wait_for_selector('#companion nav:not(.compact)')
+    a.wait_for_function("()=>document.querySelector('#companion nav').getAnimations().length===0")
+    full_width=nav.evaluate('n=>n.offsetWidth')
+    assert full_width>300
+    a.evaluate('scrollTo(0,180)')
+    a.wait_for_selector('#companion nav.compact')
+    a.wait_for_function("document.querySelector('#companion nav').offsetWidth===240")
+    assert a.get_by_role('button',name='Words',exact=True).first.get_attribute('aria-pressed')=='true'
+    assert nav.evaluate("""n=>[...n.children].every(b=>b.offsetWidth>=44&&b.offsetHeight>=44&&getComputedStyle(b.querySelector('span')).opacity==='0')""")
+    a.evaluate('scrollBy(0,-6)')
+    a.wait_for_timeout(60)
+    assert nav.evaluate("n=>n.classList.contains('compact')")
+    a.evaluate('scrollBy(0,-22)')
+    a.wait_for_selector('#companion nav:not(.compact)')
+    a.wait_for_function("width=>document.querySelector('#companion nav').offsetWidth===width",arg=full_width)
+    assert nav.evaluate("n=>getComputedStyle(n.querySelector('span')).opacity==='1'")
+    a.emulate_media(reduced_motion='reduce')
+    a.evaluate('scrollBy(0,100)')
+    a.wait_for_selector('#companion nav.compact')
+    assert nav.evaluate("n=>getComputedStyle(n).transitionDuration==='0s'")
+    tab('units')
+    assert nav.evaluate("n=>!n.classList.contains('compact')")
+    a.evaluate('scrollTo(0,220)')
+    a.wait_for_selector('#companion nav.compact')
+    a.evaluate('scrollTo(0,0)')
+    a.wait_for_selector('#companion nav:not(.compact)')
+    tab('solver')
+    a.emulate_media(reduced_motion='no-preference')
     for w in [320,390,768]:
         a.set_viewport_size({'width':w,'height':844})
         a.evaluate('scrollTo(0,document.body.scrollHeight)')

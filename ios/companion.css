@@ -169,6 +169,21 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion nav button { display:grid; justify-items:center; align-content:center; gap:3px; height:52px; font-size:12px; border-radius:21px; line-height:1.2 }
 #companion nav svg { width:21px; height:21px }
 #companion nav button[aria-pressed=true] { background:var(--solid); color:var(--blue) }
+#companion nav {
+    width:min(540px,calc(100% - max(10px,env(safe-area-inset-left)) - max(10px,env(safe-area-inset-right))));
+    --tab-ease:cubic-bezier(.22,.8,.24,1);
+}
+#companion nav button { padding:0; gap:0 }
+#companion nav button span { height:17px; padding-top:3px; white-space:nowrap; overflow:hidden }
+#companion nav.compact { width:240px; padding:3px; border-radius:28px }
+#companion nav.compact button { height:44px; border-radius:50% }
+#companion nav.compact button span { height:0; padding-top:0; opacity:0 }
+#companion nav button:focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+@media (prefers-reduced-motion:no-preference) {
+    #companion nav { transition:width .31s var(--tab-ease), padding .25s var(--tab-ease), border-radius .25s var(--tab-ease) }
+    #companion nav button { transition:height .25s var(--tab-ease), border-radius .25s var(--tab-ease), transform .12s }
+    #companion nav button span { transition:height .25s var(--tab-ease), padding-top .25s var(--tab-ease), opacity .14s }
+}
 #companion #exCount { color:var(--blue); font-size:16px }
 #companion #exUsed { margin:4px 0 8px; font-size:14px }
 #companion #turnEX .grow { min-width:0; overflow-wrap:anywhere }

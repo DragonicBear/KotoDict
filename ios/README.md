@@ -12,7 +12,8 @@ Use the bottom tabs to switch screens. Scroll down to shrink the floating bar to
 - **Played tiles** are suggested from board colours and kana. The scanner samples the interior separately from the gold rim and checks the active deck and previous hand. It favours previous hand members and primary kana. Equal matches require manual selection. Tap a suggestion to change it, tap Remove to keep a fixed letter, or tap Unit below a missed placement to pick its character. Starred matches include its kana. The picker also allows other units for changed letters. Board-only scanning works without a deck. Applying a board treats marked tiles as temporary trial placements and excludes them from hand suggestions. Their final kana are accepted as observed. Mark any spent EX separately. Empty spaces and played units together can occupy up to four tiles.
 - **Gimmick** buttons under each tile offer placement hazards for empty spaces and blocks for fixed letters. Changing between a fixed and empty tile clears an incompatible gimmick.
 - **Quest boards** stores multiple layouts per quest. Create a quest with the first board, enter the next layout, then tap Add current board. Tap a saved layout to switch. Update and delete require a second tap. Deleting the last board removes the quest. Older single-board presets migrate to one board. Board changes restore kana, compatible gimmicks and weakness while keeping the current roster, hand and ranking.
-- **Units** searches by name, reading, kana or skill and filters by owned status, deck, element, race, group and ability. The group filter uses the catalog spelling. Text search accepts both 彩々の人 and 彩々のひと. Expand a card for the Japanese source text. Deselect locked letters. An asterisk marks kana with an unlock requirement. Special Copy and Change letters are restricted to matching tiles. Blessing triggers are opt-in. Portraits load from Kotodaman DB online. Offline cards show kana.
+- **Units** searches by name, reading, kana or skill and filters by owned status, deck, element, race, group and ability. The group filter uses the catalog spelling. Text search accepts both 彩々の人 and 彩々のひと. Expand a card for the Japanese source text. Deselect locked letters. An asterisk marks kana with an unlock requirement. Special Copy and Change letters are restricted to matching tiles. Blessing triggers are opt-in. Viewed portraits are saved in the guest Library. Cards without a saved or available portrait show kana.
+- **More → Download all portraits** saves the catalog's unique portrait URLs, including alternate forms. Keep the app open. Two downloads run at a time. Pause and resume in More. A restart keeps completed files. Failed images can be retried, and an updated image URL counts as a new file. Kotodaman DB supplies the pictures and may use placeholders. Removing guest data deletes the saved images.
 - **Element and tier colours** follow the game palette in Units, Deck and the Battle hand picker. Both labels on a collaboration unit keep their own colours. The palette adapts to light and dark mode.
 - **By tier** sorts Standard → Special → Legend → Grand → Collab → Dream → Miracle. Dual-tier units use the later tier for sorting and both labels for filtering. Collab tags use known event names and can overlap another tier. Newly added series may need a catalog update.
 - **Switch form** appears when a Mode Shift target matches a unique full name. Both forms share one collection entry, combo settings and EX usage. Switch from a card or a selected deck member. The active deck and hand follow the change. Presets retain their saved forms until updated. Kana unlocks are form-specific. Edit +combo blessings on collapsed cards or in Deck.
@@ -61,7 +62,7 @@ git fetch origin ios-catalog
 git show FETCH_HEAD:catalog.json > ios/catalog.json
 ```
 
-The app reads bundled and cached dictionaries locally. Only **More → Check for updates** contacts GitHub for new words, characters and catalog data. Each changed file is validated and saved atomically. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
+The app reads bundled and cached dictionaries locally. Only **More → Check for updates** contacts GitHub for new words, characters and catalog data. The native iOS client checks both GitHub branches independently. If GitHub's version list is unavailable the app requests the raw files directly, which may use more data. Each changed file is checked against available metadata, validated and saved atomically. The status for each file appears in More. A failed download leaves the corresponding local data in place. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
 
 Build on Debian with Python, Pillow, ziglang 0.13.0, fonts-noto-cjk and lld-19. Browser checks also need Playwright and /usr/bin/chromium.
 
@@ -74,7 +75,8 @@ dir=$(mktemp -d)
 unzip -q KotoDict.ipa -d "$dir"
 cd "$dir/Payload/KotoDict.app"
 python "$root/ios/test_sync.py"
+python "$root/ios/test_downloads.py"
 python "$root/ios/test_companion.py"
 ```
 
-The tests simulate native bridge responses. Verify Vision, Photos, clipboard access, haptics and guest storage on an iOS device separately.
+The tests simulate native bridge responses. Verify networking, portrait persistence, Vision, Photos, clipboard access, haptics and guest storage on an iOS device separately.

@@ -239,3 +239,5 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion #review .scan-mini { min-width:0; flex:1; padding:6px 8px; text-align:center; letter-spacing:.04em }
 #companion #placedList .scan-guess { text-align:left; overflow-wrap:anywhere; padding-inline:8px }
 #companion .mark-row b[data-element] { padding-inline:4px; font-size:13px }
+#companion #portraitPanel progress { display:block; width:100%; height:8px; margin:9px 0 13px; accent-color:var(--blue) }
+#companion #portraitPanel small { margin-top:6px }

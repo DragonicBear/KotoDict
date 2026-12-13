@@ -1,4 +1,4 @@
-// Use a fixed pair of files in the guest app's persistent Library directory.
+// Use fixed dictionary files in the guest app's persistent Library directory.
 @interface NSString : NSObject
 + (id)stringWithContentsOfFile:(id)file encoding:(unsigned long)encoding error:(void *)error;
 - (id)stringByAppendingPathComponent:(id)component;

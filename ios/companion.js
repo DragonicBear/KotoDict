@@ -26,6 +26,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
     const pairs=new Set(units.map(u=>u.name+'|'+u.hiragana));
     for(const c of characters) if(!pairs.has(c.name+'|'+c.hiragana))
         units.push({...c,id:'local-'+c.name+'-'+c.hiragana,gimmick_en:[],gimmick_jp:[]});
+    const portraits=createPortraits(units,t);
     const byId=new Map(units.map(u=>[u.id,u]));
     const forms=formIndex(units);
     const baseId=id=>forms.get(id)?.[0].id||id;
@@ -121,6 +122,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
     });
     function page(name) {
         expandTabs();
+        portraits.disconnect();
         revision++; current=name;
         all('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===name));
         document.body.classList.toggle('alt-page',name!=='solver');
@@ -876,7 +878,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         <button id="viewDeck" class="wide"></button>
         <div id="alike"></div><small id="matchCount"></small></section>
         <div id="catalog" class="cards"></div><button class="wide" id="next">${t('Show more','もっと見る')}</button>
-        <p class="hint">Kotodaman DB · ${t('Images load online. Verify unlocks in game.','画像はオンライン時のみ。解放状況はゲームでご確認ください。')}</p>`;
+        <p class="hint">Kotodaman DB · ${t('Viewed portraits are saved offline. Verify unlocks in game.','閲覧した画像は自動保存されます。解放状況はゲームでご確認ください。')}</p>`;
         function report(){
             $('#viewDeck').textContent=t('View deck','デッキを見る')+' · '+state.squad.length+'/12 →';
         }
@@ -914,17 +916,16 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             }
             $('#matchCount').textContent=matches.length+' '+t('matches','件')+' · '+state.owned.length+' '+t('owned','所持');
             $('#next').hidden=matches.length<=limit;
+            portraits.disconnect();
             const cards=$('#catalog');
             cards.replaceChildren();
             for(const u of matches.slice(0,limit)){
                 const card=document.createElement('article');
                 card.className='unit-card';
                 const owned=state.owned.includes(u.id),member=state.squad.includes(u.id);
-                const portrait=/^https:\/\/www\.kotodaman-db\.com\/wp-content\/uploads\//.test(u.thumb_url);
                 const tooMany=!member&&state.squad.length>=12;
                 card.innerHTML=`<details><summary>
                 <span class="portrait letter-avatar" aria-hidden="true">${esc(u.hiragana[0])}</span>
-                ${portrait&&navigator.onLine?`<img class="portrait" alt="" referrerpolicy="no-referrer" src="${esc(u.thumb_url)}">`:''}
                 <div class="grow">${esc(displayName(u))}<small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small></div></summary>
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
                 <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
@@ -946,7 +947,6 @@ function startCompanion({characters,words,find,map,kana,themes}) {
                 <button class="own" aria-pressed="${owned}">${owned?'✓ ':'＋ '}${t('Owned','所持')}</button>
                 <button class="team" aria-pressed="${member}" ${tooMany?'disabled':''}>${member?'✓ ':'＋ '}${t('Deck','デッキ')}</button></div>`;
 
-                const img=card.querySelector('img');
                 const subtitle=card.querySelector('.unit-meta');
                 bindSwitch(card,u,()=>{
                     const open=card.querySelector('details').open;
@@ -964,12 +964,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
                 };
                 updateLabel();
                 bindCombo(card,u,updateLabel);
-                if(img){
-                    const avatar=card.querySelector('.letter-avatar');
-                    img.hidden=true;
-                    img.onload=()=>{img.hidden=false;avatar.hidden=true};
-                    img.onerror=()=>{img.hidden=true;avatar.hidden=false};
-                }
+                portraits.watch(card.querySelector('.letter-avatar'),u.id);
                 for(const [cls,key] of [['own','owned'],['team','squad']]) {
                     card.querySelector('.'+cls).onclick=()=>{
                         state[key]=state[key].includes(u.id)?state[key].filter(x=>x!==u.id):state[key].concat(u.id);
@@ -1022,19 +1017,34 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         <section class="panel"><h2>${t('Offline data','オフラインデータ')}</h2>
         <p>${words.length.toLocaleString()} ${t('words','語')} · ${characters.length} ${t('dictionary units','辞書キャラ')}</p>
         <p>${units.filter(u=>u.conditions?.length).length} / ${units.length} ${t('units with Sugowaza rules','すごわざ条件収録')}</p>
-        <p class="hint">${t('Manual updates only','手動更新のみ')} · ${t('Last successful check','最終確認')} · ${status?new Date(status).toLocaleString():t('Not checked yet','未確認')}</p>
-        <button id="checkSync">${t('Check for updates','更新を確認')}</button><p class="hint" id="syncResult"></p></section>
+        <p class="hint">${t('Manual updates only','手動更新のみ')} · ${t('Last successful check','最終確認')} · <span id="lastCheck">${status?new Date(status).toLocaleString():t('Not checked yet','未確認')}</span></p>
+        <button id="checkSync">${t('Check for updates','更新を確認')}</button><p class="hint" id="syncResult" role="status"></p></section>
+        <section class="panel" id="portraitPanel"></section>
         <section class="panel"><h2>${t('How moves are ranked','候補の計算方法')}</h2>
         <p>${t('Balanced = combos + twice the number of Sugowaza and weakness matches + covered gimmick tiles. This is a planning score, not damage.','総合点＝コンボ数＋（すごわざ数＋弱点語数）×2＋ギミック対応マス数。ダメージ予測ではありません。')}</p>
         <p>${t('Each unit in a word adds its passive and enabled blessing combos once. Check conditional traits in game. Enemy effects and turn order are not simulated.','ことばに参加したキャラごとにとくせいと解放済みの祝福の追加コンボを1回加算。条件付き効果はゲーム内で確認してください。敵の効果・手番は未判定です。')}</p>
         <small>KotoDict · Kotodaman DB (kotodaman-db.com)</small></section>`;
+        portraits.mount($('#portraitPanel'));
         for(const lang of ['en','ja'])go(lang,()=>{state.lang=lang;save();location.reload()});
         for(const key of ['auto','haptic'])$('#'+key).onchange=e=>{state[key]=e.target.checked;save();syncTheme()};
-        go('checkSync',async()=>{
-            const btn=$('#checkSync'),result=$('#syncResult');btn.disabled=true;
-            const ok=await KotoSync.check();btn.disabled=false;
-            result.textContent=ok?t('Checked just now. Saved data is available offline.','更新を確認しました。'):t('Check unavailable. Using local copies.','更新できません。保存済みデータを使用します。');
-        });
+        function syncStatus(){
+            const {busy,report,pending}=KotoSync.status();
+            $('#checkSync').disabled=busy;
+            const last=saved('kd-sync');
+            if(last)$('#lastCheck').textContent=new Date(last).toLocaleString();
+            $('#syncResult').textContent=busy?t('Checking dictionaries…','更新を確認中…'):
+                report?report.map(({key,error,changed})=>{
+                    const name={words:t('Words','単語'),characters:t('Characters','キャラ'),catalog:t('Unit details','図鑑')}[key];
+                    return name+' · '+(error?t('Using local copy','保存済みデータを使用')+' ('+error+')':
+                        changed?t('Saved','保存済み'):t('Up to date','最新'));
+                }).join('  /  '):'';
+            $('#applySync').hidden=!pending;
+        }
+        $('#syncResult').insertAdjacentHTML('afterend',`<button id="applySync">${t('Reload to apply','再読み込み')}</button>`);
+        go('applySync',()=>location.reload());
+        go('checkSync',()=>KotoSync.check());
+        syncStatus();
+        KotoSync.onChange(()=>{if(current==='more')syncStatus()});
     }
     if(jp) translateSolver();
     page('solver');

@@ -31,6 +31,7 @@ typedef struct { double x,y,w,h; } Rect;
 @end
 #include "cache.h"
 #include "vision.h"
+#include "downloads.h"
 @interface WKWebViewConfiguration : NSObject
 - (WKUserContentController *)userContentController;
 @end
@@ -40,6 +41,14 @@ typedef struct { double x,y,w,h; } Rect;
 @implementation KotoDelegate
 - (void)userContentController:(id)controller didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, id))reply {
+    NSString *action=[message name];
+    if([action isEqualToString:@"github"]){
+        download([message body],0,0,reply);return;
+    }
+    if([action isEqualToString:@"portrait"]||[action isEqualToString:@"cachedPortrait"]||
+       [action isEqualToString:@"savePortrait"]||[action isEqualToString:@"portraitIndex"]){
+        portraitRequest(action,[message body],reply);return;
+    }
     if ([[message name] isEqualToString:@"pasteImage"]) {
         id image=[[UIPasteboard generalPasteboard] image];
         id result=image ? [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0] : @"";
@@ -76,6 +85,11 @@ typedef struct { double x,y,w,h; } Rect;
     UIViewController *controller = [[UIViewController alloc] init];
     id config = [[WKWebViewConfiguration alloc] init];
     WKUserContentController *scripts = [config userContentController];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"github"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"portrait"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"cachedPortrait"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"savePortrait"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"portraitIndex"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"words"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"characters"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"readCell"];

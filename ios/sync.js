@@ -42,7 +42,7 @@ const KotoSync = (() => {
                         const current=bundled.get(unit.id);
                         if(!current)continue;
                         if(unit.charge===undefined&&current.leader)unit.leader=current.leader;
-                        for(const field of ['fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
+                        for(const field of ["thumb_url",'fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
                             if(unit[field]===undefined)unit[field]=current[field];
                         }
                         bundled.delete(unit.id);
@@ -53,60 +53,84 @@ const KotoSync = (() => {
                 versions[key] = saved.slice(0, 40);
             }
         } catch (_) { /* Keep the bundled copy. */ }
-        loaded++;
         return rows;
     }
 
     async function get(url) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 90000);
-        try {
-            const response = await fetch(url, {cache:'no-store', signal:controller.signal});
-            if (!response.ok) throw Error('Download failed');
+        // A local file origin may be unable to fetch HTTPS resources in WebKit.
+        const native=window.webkit?.messageHandlers?.github;
+        if(native)return native.postMessage(url);
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),90000);
+        try{
+            const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+            if(!response.ok)throw Error('HTTP '+response.status);
             return await response.text();
-        } finally { clearTimeout(timer); }
+        }finally{clearTimeout(timer)}
     }
-
-    async function update(key, tree) {
-        const file = tree.find(f => f.path === key + '.json');
-        if (!file || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Missing file');
-        if (versions[key] === file.sha) return;
-        const text = await get('https://raw.githubusercontent.com/' + repo + (key === 'catalog' ? '/ios-catalog/' : '/main/') + file.path + '?v=' + file.sha);
-        const bytes = new TextEncoder().encode(text);
-        if (bytes.length !== file.size) throw Error('Incomplete download');
-        if (window.crypto?.subtle) {
-            const blob = new TextEncoder().encode('blob ' + bytes.length + '\0' + text);
-            const digest = await crypto.subtle.digest('SHA-1', blob);
-            const sha = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
-            if (sha !== file.sha) throw Error('Version mismatch');
+    async function tree(branch){
+        try{
+            const result=JSON.parse(await get('https://api.github.com/repos/'+repo+'/git/trees/'+branch));
+            if(Array.isArray(result.tree))return result.tree;
+        }catch{/* The GitHub API can be rate limited independently of raw downloads. */}
+        return [];
+    }
+    async function update(key,branch,list){
+        const path=key+'.json';
+        const file=list.find(f=>f.path===path&&/^[a-f0-9]{40}$/.test(f.sha)&&Number.isSafeInteger(f.size));
+        if(file&&versions[key]===file.sha)return false;
+        const url='https://raw.githubusercontent.com/'+repo+'/'+branch+'/'+path;
+        const text=await get(url+(file?'?v='+file.sha:'?check='+Date.now()));
+        const bytes=new TextEncoder().encode(text);
+        if(file&&bytes.length!==file.size)throw Error('Incomplete download');
+        let sha=file?.sha;
+        if(window.crypto?.subtle){
+            const header=new TextEncoder().encode('blob '+bytes.length+'\0');
+            const blob=new Uint8Array(header.length+bytes.length);
+            blob.set(header);blob.set(bytes,header.length);
+            const digest=await crypto.subtle.digest('SHA-1',blob);
+            sha=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+            if(file&&sha!==file.sha)throw Error('Version mismatch');
+            if(versions[key]===sha)return false;
         }
-        parse(key, text);
-        await bridge(key).postMessage(file.sha + '\n' + text);
-        versions[key] = file.sha;
-        notice.hidden = false;
+        // Older file-origin WebKit builds may lack WebCrypto. Never reuse a
+        // previous revision for new data when metadata is also unavailable.
+        if(!sha)sha='0'.repeat(40);
+        try{parse(key,text)}catch{throw Error('Invalid dictionary')}
+        try{await bridge(key).postMessage(sha+'\n'+text)}
+        catch{throw Error('Could not save')}
+        versions[key]=sha;
+        notice.hidden=false;
+        return true;
     }
 
-    let loaded = 0, busy = false;
-    const notice = document.createElement('button');
-    notice.hidden = true;
-    notice.textContent = 'Dictionary updated · Reload to apply';
-    notice.onclick = () => location.reload();
-    document.addEventListener('DOMContentLoaded', () => document.querySelector('.app-header').after(notice));
-    async function check() {
-        if (busy || loaded !== 3 || document.hidden || !navigator.onLine) return;
-        busy = true;
-        try {
-            const {tree} = JSON.parse(await get('https://api.github.com/repos/' + repo + '/git/trees/main'));
-            const results=await Promise.allSettled([
-                update('words',tree),update('characters',tree),
-                get('https://api.github.com/repos/'+repo+'/git/trees/ios-catalog')
-                    .then(s=>update('catalog',JSON.parse(s).tree))
-            ]);
-            if(results.some(r=>r.status!=='fulfilled'))return false;
-            try{localStorage.setItem('kd-sync',JSON.stringify(Date.now()))}catch{}
-            return true;
-        } catch (_) { return false; }
-        finally { busy = false; }
+    let busy=false,report=null,notify=()=>{};
+    const notice=document.createElement('button');
+    notice.hidden=true;
+    notice.textContent='Dictionary updated · Reload to apply';
+    notice.onclick=()=>location.reload();
+    document.addEventListener('DOMContentLoaded',()=>document.querySelector('.app-header').after(notice));
+    async function check(){
+        if(busy)return;
+        busy=true;
+        notify();
+        try{
+            const main=tree('main'),catalog=tree('ios-catalog');
+            report=await Promise.all(['words','characters','catalog'].map(async key=>{
+                const details=key==='catalog';
+                try{
+                    const changed=await update(key,details?'ios-catalog':'main',await (details?catalog:main));
+                    return {key,changed};
+                }catch(e){
+                    return {key,error:navigator.onLine?(e.message||String(e)):'Offline'};
+                }
+            }));
+            if(!report.some(r=>r.error)){
+                try{localStorage.setItem('kd-sync',JSON.stringify(Date.now()))}catch{}
+                return true;
+            }
+            return false;
+        }finally{busy=false;notify()}
     }
-    return {load,check};
+    return {load,check,status:()=>({busy,report,pending:!notice.hidden}),onChange:fn=>{notify=fn}};
 })();

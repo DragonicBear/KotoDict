@@ -85,7 +85,7 @@ const TileReader=(()=>{
         }
         return best;
     }
-    function extract(ctx){
+    function extract(ctx,hand=false){
         const rgba=ctx.getImageData(0,0,side,side).data;
         const navy=new Uint8Array(side*side),black=new Uint8Array(side*side);
         let pale=0;
@@ -93,7 +93,8 @@ const TileReader=(()=>{
             if((i%side-47.5)**2+(Math.floor(i/side)-47.5)**2>35**2)continue;
             const r=rgba[4*i],g=rgba[4*i+1],b=rgba[4*i+2];
             if(r>125&&g>125&&b>125)pale++;
-            if(r<86&&g<100&&b>r+20&&b>g+9)navy[i]=1;
+            // Dark purple medallions can otherwise merge with the navy letter.
+            if(r<86&&g<100&&b>r+20&&b>g+9&&(!hand||g+4>=r&&b<160))navy[i]=1;
             if((r+g+b)/3<92)black[i]=1;
         }
         return shape(navy)||(pale>800?shape(black):null);
@@ -112,18 +113,21 @@ const TileReader=(()=>{
         ctx.fillStyle='white';ctx.fillRect(0,0,512,192);
         const k=132/Math.max(s.w,s.h);
         for(let i=0;i<3;i++)ctx.drawImage(tile,s.l,s.t,s.w,s.h,96+160*i-s.w*k/2,96-s.h*k/2,s.w*k,s.h*k);
+        const chars=[...await vision(row)];
+        const consensus=chars.find(c=>chars.filter(x=>x===c).length>=2);
+        if(consensus)return consensus;
+        return score>.73||chars.length!==1?backup:chars[0];
+    }
+    async function vision(row){
         try{
             const bridge=window.webkit?.messageHandlers?.readCell;
-            if(!bridge)return backup;
+            if(!bridge)return '';
             let timer;
             const timeout=new Promise(resolve=>timer=setTimeout(()=>resolve(''),3000));
             const text=await Promise.race([bridge.postMessage(row.toDataURL().split(',')[1]),timeout]).finally(()=>clearTimeout(timer));
             const chars=[...String(text).normalize('NFKC')].filter(x=>/[ぁ-ゖァ-ヶ]/.test(x)).map(c=>wanakana.toHiragana(c));
-            const consensus=chars.find(c=>chars.filter(x=>x===c).length>=2);
-            if(consensus)return consensus;
-            if(score>.73||chars.length!==1)return backup;
-            return chars[0];
-        }catch{return backup}
+            return chars.join('');
+        }catch{return ''}
     }
-    return {locate,extract,read,side};
+    return {locate,extract,read,vision,side};
 })();

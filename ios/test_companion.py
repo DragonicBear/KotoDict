@@ -440,4 +440,56 @@ with sync_playwright() as p:
     a.select_option('#scope','squad')
     assert 'ヨヨヨミ＆イィタル' in card.inner_text()
     assert not errors,errors
+    # A 591×1280 reference layout with two choices per kana, including
+    # same-element ties and a transformed unit with repeated sub-letters.
+    a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
+        squad:'4159 3751 2251 3554 2516 5459 2424 3743'.split(' ')}))""")
+    a.reload()
+    tab('battle')
+    a.click('#scan')
+    photo=a.evaluate("""()=>{
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+        canvas.width=591;canvas.height=1280;
+        ctx.fillStyle='#43536a';ctx.fillRect(0,0,591,1280);
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+        function circle(x,y,r,color){
+            ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+            ctx.lineWidth=3;ctx.strokeStyle='white';ctx.stroke();
+        }
+        function letter(c,x,y){
+            ctx.fillStyle='#101944';ctx.strokeStyle='white';ctx.lineWidth=4;
+            ctx.font='900 48px "Noto Sans CJK JP"';ctx.strokeText(c,x,y);ctx.fillText(c,x,y)
+        }
+        [...'  こう  う'].forEach((c,i)=>{
+            const x=52+81*i;circle(x,618,33,c===' '?'#242428':'#abaebd');letter(c,x,618)
+        });
+        ['そさしじすせ','んおたすけと','けいうけいう','しきういかこ'].forEach((line,i)=>{
+            const x=76+146.3*i,y=1014;
+            const colors=[['#ffdbf0','#f4fcff','#d9eaff'],['#00a4ff','#25e487','#ffe543','#fc607e','#8636da'],['#d019dc','#841182'],['#210120','#5a1247']];
+            const gradient=ctx.createLinearGradient(x-36,y-20,x+36,y+20);
+            colors[i].forEach((c,j)=>gradient.addColorStop(j/(colors[i].length-1),c));
+            circle(x,y,41,gradient);letter(line[0],x,y);
+            [...line].forEach((c,j)=>{
+                const angle=(j-2.5)*.32;
+                ctx.save();ctx.translate(x+55*Math.sin(angle),y+14-55*Math.cos(angle));ctx.rotate(angle);
+                ctx.font='900 16px "Noto Sans CJK JP"';ctx.lineWidth=4;ctx.strokeStyle='#151f3d';ctx.fillStyle='#e5f6ff';
+                ctx.strokeText(c,0,0);ctx.fillText(c,0,0);ctx.restore();
+            });
+        });
+        return canvas.toDataURL('image/jpeg',.89).split(',')[1]
+    }""")
+    import base64
+    a.set_input_files('#scanner input[type=file]',{'name':'hand.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(photo)})
+    a.click('#recognize')
+    a.wait_for_selector('#applyBoth')
+    def values(selector):return a.eval_on_selector_all(selector,'els=>els.map(el=>el.value)')
+    assert values('#review .seven input')==['','','こ','う','','','う']
+    assert a.locator('.scan-clues b').all_text_contents()==list('天虹闇冥')
+    assert 'けいうけいう' in a.locator('.scan-clues').nth(2).inner_text()
+    for width in [320,390]:
+        a.set_viewport_size({'width':width,'height':844})
+        no_overflow()
+    assert values('.scan-letter')==list('そんけし')
+    assert values('.scan-unit')==['3751','3554','5459','3743']
+    assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

@@ -26,3 +26,23 @@ test('Muon and Nhelp share a guard category while retaining their skill text',()
     assert.notEqual(list[0].skill.name,list[1].skill.name);
     assert.equal(exName(list[0].skill.kind),exName(list[1].skill.kind));
 });
+
+test('hand matching uses element before sub-letters and leaves equal readings open',()=>{
+    const units=[
+        {id:'a',attribute:'天',hiragana:'そぞ'},
+        {id:'b',attribute:'天',hiragana:'そさしじすせ'},
+        {id:'c',attribute:'火',hiragana:'そぞ'}
+    ];
+    const pick=hint=>matchHand(['そ'],units,[hint]).ids[0];
+    assert.equal(pick({element:'火',line:'そさしじすせ'}),'c');
+    assert.equal(pick({element:'天'}),'');
+    assert.equal(pick({element:'天',line:'さしじす'}),'b');
+    assert.equal(pick({element:'水',line:'ぬ'}),'');
+    assert.equal(pick({line:'そぞ'}),'');
+    assert.equal(matchHand(['そし'],units,[{element:'火'}]).ids[0],'b');
+});
+test('two matching main kana can be separated by colour without reusing a unit',()=>{
+    const units=[{id:'1',attribute:'木',hiragana:'けい'},{id:'2',attribute:'水',hiragana:'けい'}];
+    assert.deepEqual(matchHand(['け','け'],units,[{element:'水'},{element:'木'}]).ids,['2','1']);
+    assert.deepEqual(matchHand(['け','け'],units,[{element:'木'},{element:'木'}]).ids,['','']);
+});

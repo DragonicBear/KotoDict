@@ -1,10 +1,23 @@
-// Rank complete assignments, then autofill only slots shared by all best matches.
-function matchHand(readings,deck){
-    const options=readings.map(reading=>deck.flatMap((unit,i)=>{
+// A full line can contain repeated kana (e.g. けいうけいう) absent from the
+// deduplicated playable alphabet. Partial OCR earns credit for adjacent pairs.
+function lineScore(unit,line){
+    if(!line||line.length<2)return 0;
+    const full=unit.chars?.map(x=>x.val).join('');
+    if(line===unit.hiragana||line===full)return 16;
+    const pairs=new Set([...line].slice(1).map((c,i)=>line[i]+c));
+    const hits=[...pairs].filter(pair=>unit.hiragana.includes(pair)||full?.includes(pair)).length;
+    const letters=new Set([...line].filter(c=>unit.hiragana.includes(c)));
+    return hits||letters.size>=3?Math.min(15,hits*2+letters.size):0;
+}
+// Maximize distinct assignments, then element agreement, then sub-letter
+// agreement. One higher-priority point outweighs all four lower-priority slots.
+function matchHand(readings,deck,hints=[]){
+    const options=readings.map((reading,slot)=>deck.flatMap((unit,i)=>{
         if(!reading||![...reading].every(c=>unit.hiragana.includes(c)))return [];
-        return [{i,score:100+(unit.hiragana.startsWith(reading[0])?4:0)+
-            (unit.hiragana===reading?2:0)}];
-    }));
+        const {element,line}=hints[slot]||{};
+        const color=element&&unit.attribute===element?1:0;
+        return [{i,score:10000+color*1000+lineScore(unit,line)*10+Number(unit.hiragana.startsWith(reading[0]))}];
+    }).sort((a,b)=>b.score-a.score));
     let best=-1,consensus=[];
     const row=[];
     function visit(pos,used,score){

@@ -1022,6 +1022,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         <section class="panel" id="portraitPanel"></section>
         <section class="panel"><h2>${t('How moves are ranked','候補の計算方法')}</h2>
         <p>${t('Balanced = combos + twice the number of Sugowaza and weakness matches + covered gimmick tiles. This is a planning score, not damage.','総合点＝コンボ数＋（すごわざ数＋弱点語数）×2＋ギミック対応マス数。ダメージ予測ではありません。')}</p>
+        <p>${t('For equal combos, moves that trigger every played unit’s Sugowaza get priority, then the longest word wins. Balanced compares the total score first.','同じコンボ数なら、配置した全員がすごわざを発動できる候補を優先し、最長のことばが長い順に表示します。総合では総合点を先に比較します。')}</p>
         <p>${t('Each unit in a word adds its passive and enabled blessing combos once. Check conditional traits in game. Enemy effects and turn order are not simulated.','ことばに参加したキャラごとにとくせいと解放済みの祝福の追加コンボを1回加算。条件付き効果はゲーム内で確認してください。敵の効果・手番は未判定です。')}</p>
         <small>KotoDict · Kotodaman DB (kotodaman-db.com)</small></section>`;
         portraits.mount($('#portraitPanel'));

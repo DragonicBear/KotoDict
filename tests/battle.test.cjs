@@ -209,3 +209,19 @@ test('a confirmed screenshot play keeps its changed kana and bonus without reusi
     assert.equal(best.ex,null);
     assert.deepEqual(await solve({...opts,board,hand,pins:[{...pins[0],observed:false}]}),[]);
 });
+
+test('equal combos prefer the longest word with all Sugowaza active',async()=>{
+    const run=(rank,condition,weakness='')=>solve({...opts,rank,weakness,
+        hand:[{hiragana:'あか',conditions:[condition]}],
+        find:text=>[text[0]==='あ'?'あい':'かいかい'].map(word=>({word,start:0,end:word.length-1,length:word.length}))
+    });
+    for(const rank of ['overall','combo']){
+        const moves=await run(rank,'2文字以上');
+        assert.deepEqual(moves.map(m=>m.score.longest),[4,2]);
+        const [short]=await run(rank,'テーマ「鳥」');
+        assert.equal(short.score.longest,2);
+        assert.equal(short.score.sugo,1);
+    }
+    assert.equal((await run('combo','2文字以上','鳥'))[0].score.longest,4);
+    assert.equal((await run('overall','2文字以上','鳥'))[0].score.longest,2);
+});

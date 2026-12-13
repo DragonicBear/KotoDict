@@ -189,7 +189,16 @@ const BattleEngine = (() => {
         });
         if(choices.some(c=>!c.length))return [];
         const results=[],cells=board.slice(),slotPools=[],assigned=[],skills=[];
-        const compare=(a,b)=>b.score.fromHand-a.score.fromHand||b.score[rank]-a.score[rank]||b.score.overall-a.score.overall||b.score.combo-a.score.combo||b.score.hit-a.score.hit||Number(!!a.ex)-Number(!!b.ex);
+        // Only reward length when every placed unit has a confirmed trigger.
+        const activeLength=score=>score.sugo===holes.length?score.longest:0;
+        function compare(a,b){
+            const x=a.score,y=b.score;
+            return y.fromHand-x.fromHand || y[rank]-x[rank] ||
+                (rank==='combo' ? activeLength(y)-activeLength(x) : 0) ||
+                y.overall-x.overall || y.combo-x.combo ||
+                activeLength(y)-activeLength(x) || y.hit-x.hit ||
+                Number(!!a.ex)-Number(!!b.ex);
+        }
         const indexed=hand.length>4||ex.letters?indexSpans(board,holes,choices,tiles,map):null;
         const partial=[];
         let cutoff;

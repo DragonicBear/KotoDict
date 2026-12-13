@@ -500,7 +500,7 @@ with sync_playwright() as p:
             const colors=[['#ffdbf0','#f4fcff','#d9eaff'],['#00a4ff','#25e487','#ffe543','#fc607e','#8636da'],['#d019dc','#841182'],['#210120','#5a1247']];
             const gradient=ctx.createLinearGradient(x-36,y-20,x+36,y+20);
             colors[i].forEach((c,j)=>gradient.addColorStop(j/(colors[i].length-1),c));
-            circle(x,y,41,gradient);letter(line[0],x,y);
+            circle(x,y,41,gradient);letter(['し','と','う','き'][i],x,y);
             [...line].forEach((c,j)=>{
                 const angle=(j-2.5)*.32;
                 ctx.save();ctx.translate(x+55*Math.sin(angle),y+14-55*Math.cos(angle));ctx.rotate(angle);
@@ -517,12 +517,16 @@ with sync_playwright() as p:
     def values(selector):return a.eval_on_selector_all(selector,'els=>els.map(el=>el.value)')
     assert values('#review .seven input')==['','','こ','う','','','う']
     assert a.locator('.scan-clues b').all_text_contents()==list('天虹闇冥')
-    assert 'けいうけいう' in a.locator('.scan-clues').nth(2).inner_text()
+    assert values('.scan-mini')==['そさしじすせ','んおたすけと','けいうけいう','しきういかこ'],values('.scan-mini')
     for width in [320,390]:
         a.set_viewport_size({'width':width,'height':844})
         no_overflow()
-    assert values('.scan-letter')==list('そんけし')
-    assert values('.scan-unit')==['3751','3554','5459','3743']
+    assert values('.scan-letter')==list('しとうき'),values('.scan-letter')
+    assert values('.scan-unit')==['3751','3554','5459','3743'],values('.scan-unit')
+    a.fill('[aria-label="Mini letters A"]','そぞ')
+    assert values('.scan-unit')[0]=='4159'
+    a.fill('[aria-label="Kana A"]','さ')
+    assert values('.scan-unit')[0]=='3751'
     assert not errors,errors
     # Two played units, two empty slots, three fixed letters and a replacement hand.
     a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
@@ -537,6 +541,8 @@ with sync_playwright() as p:
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
         for(const [x,y,c] of [[52,618,'そ'],[376,618,'し'],[76,1014,'つ'],[515,1014,'と']]){
             const board=y===618,r=board?33:41;
+            // Clear outgoing units' mini letters before drawing replacements.
+            if(!board){ctx.fillStyle='#43536a';ctx.fillRect(x-63,y-64,126,116)}
             const gradient=ctx.createLinearGradient(x,y-r,x,y+r);
             const colors=x<100?['#fffffa','#e3f7ff','#ffd5ec']:['#6c1749','#240024','#762150'];
             colors.forEach((color,i)=>gradient.addColorStop(i/2,color));
@@ -553,6 +559,10 @@ with sync_playwright() as p:
     assert values('#review .seven input')==['そ','','こ','う','し','','う'],values('#review .seven input')
     assert a.locator('#placedList b[data-element]').all_text_contents()==['天','冥'],a.inner_text('#placedList')
     assert 'ソフィスト' in a.inner_text('#placedList') and 'シンジツ' in a.inner_text('#placedList'),a.inner_text('#placedList')
+    # Without an arc both 冥 units can use と. The first listed letter no
+    # longer breaks this tie. Correcting the arc identifies the replacement.
+    assert values('.scan-unit')[3]==''
+    a.fill('[aria-label="Mini letters D"]','としじおうさ')
     assert values('.scan-unit')==['5115','3554','5459','4337'],values('.scan-unit')
     assert not a.locator('.scan-unit option[value="3751"],.scan-unit option[value="3743"]').count()
     for width in [320,390]:

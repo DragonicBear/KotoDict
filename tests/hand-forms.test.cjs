@@ -27,14 +27,14 @@ test('Muon and Nhelp share a guard category while retaining their skill text',()
     assert.equal(exName(list[0].skill.kind),exName(list[1].skill.kind));
 });
 
-test('hand matching uses element before sub-letters and leaves equal readings open',()=>{
+test('hand matching uses mini letters before element and leaves equal readings open',()=>{
     const units=[
         {id:'a',attribute:'天',hiragana:'そぞ'},
         {id:'b',attribute:'天',hiragana:'そさしじすせ'},
         {id:'c',attribute:'火',hiragana:'そぞ'}
     ];
     const pick=hint=>matchHand(['そ'],units,[hint]).ids[0];
-    assert.equal(pick({element:'火',line:'そさしじすせ'}),'c');
+    assert.equal(pick({element:'火',line:'そさしじすせ'}),'b');
     assert.equal(pick({element:'天'}),'');
     assert.equal(pick({element:'天',line:'さしじす'}),'b');
     assert.equal(pick({element:'水',line:'ぬ'}),'');
@@ -57,4 +57,15 @@ test('board guesses require element and kana, reserve distinct units and allow p
     assert.deepEqual(guess(['そ'],'火',['a']),['c']);
     assert.deepEqual(guess(['そ'],'水'),['']);
     assert.deepEqual(guess(['さ'],''),['']);
+});
+
+test('mini letters identify changed, missing and misread large kana',()=>{
+    const deck=[{id:'a',hiragana:'そさしじすせ',attribute:'天'},{id:'b',hiragana:'しそ',attribute:'冥'}];
+    for(const c of ['し','さ','そ','','ぬ']){
+        assert.equal(matchHand([c],deck,[{element:'冥',line:'そさしじすせ'}]).ids[0],'a');
+    }
+    assert.equal(matchHand(['し'],deck).ids[0],'');
+    assert.equal(matchHand([''],deck,[{line:'そさ'}]).ids[0],'');
+    assert.equal(matchHand(['し','さ'],deck,[{line:'そさしじすせ'}]).ids[0],'a');
+    assert.deepEqual(matchHand(['','し'],deck,[{line:'そさしじすせ',skip:true},{line:'しそ'}]).ids,['','b']);
 });

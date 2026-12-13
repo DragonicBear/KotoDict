@@ -9,20 +9,28 @@ function lineScore(unit,line){
     const letters=new Set([...line].filter(c=>unit.hiragana.includes(c)));
     return hits||letters.size>=3?Math.min(15,hits*2+letters.size):0;
 }
-// Maximize distinct assignments, then element agreement, then sub-letter
-// agreement. One higher-priority point outweighs all four lower-priority slots.
+// Keep reliable mini-letter matches ahead of filling extra slots from the
+// large kana. The selected large letter can be any of a unit's readings.
 function matchHand(readings,deck,hints=[]){
     const options=readings.map((reading,slot)=>deck.flatMap((unit,i)=>{
-        if(!reading||![...reading].every(c=>unit.hiragana.includes(c)))return [];
-        const {element,line,previous}=hints[slot]||{};
-        // On the board only a colour match can identify a placed unit.
-        // Prior hand membership helps distinguish equal-element candidates.
+        const {element,line,previous,edited,skip}=hints[slot]||{};
+        if(skip)return [];
+        const main=!!reading&&[...reading].every(c=>unit.hiragana.includes(c));
         if(previous){
-            if(!element||unit.attribute!==element)return [];
+            if(!main||!element||unit.attribute!==element)return [];
             return [{i,score:10000+10*Number(previous.includes(unit.id))+Number(unit.hiragana.startsWith(reading[0]))}];
         }
-        const color=element&&unit.attribute===element?1:0;
-        return [{i,score:10000+color*1000+lineScore(unit,line)*10+Number(unit.hiragana.startsWith(reading[0]))}];
+        const mini=lineScore(unit,line);
+        const exact=mini===16;
+        const strong=mini>=6;
+        // Never let a weak fragment alone identify a unit. A manually
+        // corrected large reading remains a constraint, even for an exact arc.
+        if(!main&&(edited||reading.length>1||!strong))return [];
+        const color=element&&unit.attribute===element;
+        // Each priority outweighs the combined lower priorities across A–D.
+        const score=(exact?250000:0)+(strong?50000:0)+10000+
+            mini*100+(color?10:0)+Number(main);
+        return [{i,score}];
     }).sort((a,b)=>b.score-a.score));
     let best=-1,consensus=[];
     const row=[];

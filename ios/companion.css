@@ -235,7 +235,7 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion #review .seven input, #companion #review .scan-letter {
     padding:0; text-align:center; text-indent:0; line-height:normal; appearance:none; -webkit-appearance:none
 }
-#companion .scan-clues { margin:-5px 0 10px 22px; font-weight:600; letter-spacing:.02em }
-#companion .scan-clues:empty { display:none }
+#companion #review .scan-clues { display:flex; align-items:center; gap:6px; margin:-4px 0 14px 22px; color:var(--muted); font-size:13px; font-weight:600 }
+#companion #review .scan-mini { min-width:0; flex:1; padding:6px 8px; text-align:center; letter-spacing:.04em }
 #companion #placedList .scan-guess { text-align:left; overflow-wrap:anywhere; padding-inline:8px }
 #companion .mark-row b[data-element] { padding-inline:4px; font-size:13px }

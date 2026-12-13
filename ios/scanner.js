@@ -195,19 +195,20 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 if(current!==run||!box.isConnected)return;
                 letters.push(main);
                 const element=HandVision.element(crop);
-                const options=deck.filter(u=>main&&u.hiragana.includes(main));
-                const same=options.filter(u=>element&&u.attribute===element);
-                const tied=same.length?same:options;
-                const line=tied.length>1?await HandVision.subletters(image,centre(i),handTop+handSize/2,tied):'';
+                // The large letter may have been changed or misread. Read
+                // every arc against the whole deck before narrowing by colour.
+                const line=await HandVision.subletters(image,centre(i),handTop+handSize/2,deck);
                 hints.push({element,line});
                 if(current!==run||!box.isConnected)return;
             }
-            status.textContent=t('Review the board and hand. Enter extra kana to narrow matches.','盤面と手札を確認。文字を追加して絞り込めます。');
+            status.textContent=t('Check the curved mini letters first. Correct either reading or choose a unit.','上の小さな文字を優先します。読みを修正するかキャラを選択してください。');
             $('#review').insertAdjacentHTML('beforeend',`<h3>${t('Hand suggestions','手札候補')}</h3>
                 ${letters.map((c,i)=>`<div class="row"><b>${'ABCD'[i]}</b><input class="scan-letter" aria-label="Kana ${'ABCD'[i]}" value="${esc(c)}"><select class="grow scan-unit" aria-label="Unit ${'ABCD'[i]}"></select></div>
-                    <small class="scan-clues">${hints[i].element?`<b data-element="${hints[i].element}">${hints[i].element}</b>`:''}${hints[i].line?' '+t('Sub-letters','サブ文字')+' · '+esc(hints[i].line):''}</small>`).join('')}
+                    <label class="scan-clues">${hints[i].element?`<b data-element="${hints[i].element}">${hints[i].element}</b>`:''}
+                        ${t('Mini letters','サブ文字')}<input class="scan-mini" aria-label="${t('Mini letters','サブ文字')} ${'ABCD'[i]}" value="${esc(hints[i].line)}" placeholder="—" autocomplete="off"></label>`).join('')}
                 <small id="handStatus"></small><div class="row"><button class="cta" id="applyBoth">${t('Use board & hand','盤面と手札を反映')}</button><button id="applyHand">${t('Hand only','手札のみ')}</button></div>`);
             const fields=[...box.querySelectorAll('.scan-letter')],selects=[...box.querySelectorAll('.scan-unit')];
+            const minis=[...box.querySelectorAll('.scan-mini')];
             const selected=()=>selects.map((el,i)=>el.value||oldHand[i]);
             function validate(){
                 const ids=selected().filter(Boolean),duplicate=new Set(ids).size!==ids.length;
@@ -222,7 +223,10 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 for(const [i,id] of overrides)if(id&&placed.includes(id))overrides.delete(i);
                 const taken=new Set([...overrides].map(([i,id])=>id||oldHand[i]));
                 placed.forEach(id=>taken.add(id));
-                const result=matchHand(fields.map((el,i)=>overrides.has(i)?'':wanakana.toHiragana(el.value.trim().normalize('NFKC'))),deck.filter(u=>!taken.has(u.id)),hints);
+                const normalize=el=>kana(el.value.trim().replace(/\s/g,''));
+                const clues=hints.map(({element},i)=>({element,line:normalize(minis[i]),
+                    edited:normalize(fields[i])!==letters[i]&&!!normalize(fields[i]),skip:overrides.has(i)}));
+                const result=matchHand(fields.map(normalize),deck.filter(u=>!taken.has(u.id)),clues);
                 selects.forEach((el,i)=>{
                     const matches=result.candidates[i],rank=u=>matches.includes(u.id)?matches.length-matches.indexOf(u.id):0;
                     const label=matches.length?t('Choose match','候補を選択'):t('Keep current','変更なし');
@@ -233,7 +237,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 });
                 validate();
             }
-            fields.forEach((el,i)=>el.oninput=()=>{overrides.delete(i);suggest()});
+            fields.forEach((el,i)=>el.oninput=minis[i].oninput=()=>{overrides.delete(i);suggest()});
             refreshHand=suggest;
             suggest();
             $('#applyHand').onclick=()=>{apply(null,null,selected());close()};

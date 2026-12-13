@@ -118,8 +118,9 @@ const HandVision=(()=>{
         const canvas=strip(image,cx,cy);
         if(!canvas)return '';
         const line=await TileReader.vision(canvas);
-        if(line.length>=2&&line.length<=8&&candidates.some(u=>lineScore(u,line)))return line;
-        return compare(canvas,candidates);
+        const valid=line.length>=2&&line.length<=8;
+        if(valid&&candidates.some(u=>lineScore(u,line)===16))return line;
+        return compare(canvas,candidates)||(valid?line:'');
     }
     return {element,subletters};
 })();

@@ -1,15 +1,23 @@
 // Sample inside the medallion, away from both the navy kana and decorative wings.
 const HandVision=(()=>{
-    function element(ctx){
+    function element(ctx,board=false){
         const side=ctx.canvas.width,rgba=ctx.getImageData(0,0,side,side).data;
         const counts={火:0,水:0,木:0,光:0,闇:0,冥:0};
-        let pale=0,pink=0,total=0;
+        // Placed tiles have a narrower interior and a gold rim. Keep the
+        // rim out of the hue sample so it cannot turn another element into 光.
+        const inner=board ? .245 : .29,outer=board ? .36 : .415;
+        let pale=0,pink=0,total=0,gold=0,rim=0;
         for(let i=0;i<rgba.length;i+=4){
             const x=(i/4%side+.5)/side-.5,y=(Math.floor(i/4/side)+.5)/side-.5;
             const r2=x*x+y*y;
-            if(r2<.29**2||r2>.415**2||y<-.32)continue;
-            total++;
+
             const r=rgba[i],g=rgba[i+1],b=rgba[i+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
+            if(board&&r2>.375**2&&r2<.45**2){
+                rim++;
+                if(r>185&&g>130&&r>b+48&&g>b+18)gold++;
+            }
+            if(r2<inner**2||r2>outer**2||y<-.32)continue;
+            total++;
             if(lo>172&&hi>224){pale++;if(r>g+9)pink++}
             if(d<32||d<hi*.24||hi<38)continue;
             const hue=(360+60*(hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d))%360;
@@ -20,9 +28,13 @@ const HandVision=(()=>{
             else if(hi<145)counts.冥++;
             else counts.闇++;
         }
+        // A gold border also separates the pale sky element from silver
+        // fixed letters. Ignore weakly tinted shadows on empty slots.
+        const gilded=board&&gold>rim*.09;
+        if(board&&!gilded&&pale<total*.15&&Math.max(...Object.values(counts))<total*.52)return '';
         const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
         if(counts.木>total*.06&&counts.水>total*.06&&ranked[3][1]>total*.045)return '虹';
-        if(pale>total*.55&&pink>total*.04&&ranked[0][1]<total*.18)return '天';
+        if(pale>total*.55&&(pink>total*.04||gilded)&&ranked[0][1]<total*.18)return '天';
         if(ranked[0][1]<total*.28||ranked[0][1]<ranked[1][1]*1.35)return '';
         return ranked[0][0];
     }

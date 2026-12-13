@@ -46,3 +46,15 @@ test('two matching main kana can be separated by colour without reusing a unit',
     assert.deepEqual(matchHand(['け','け'],units,[{element:'水'},{element:'木'}]).ids,['2','1']);
     assert.deepEqual(matchHand(['け','け'],units,[{element:'木'},{element:'木'}]).ids,['','']);
 });
+
+test('board guesses require element and kana, reserve distinct units and allow previous-hand tie breaks',()=>{
+    const pool=[{id:'a',attribute:'天',hiragana:'そさ'},{id:'b',attribute:'天',hiragana:'そぞ'},{id:'c',attribute:'火',hiragana:'そぞ'}];
+    const guess=(letters,element,previous=[])=>matchHand(letters,pool,letters.map(()=>({element,previous}))).ids;
+    assert.deepEqual(guess(['そ'],'天'),['']);
+    assert.deepEqual(guess(['そ'],'天',['a']),['a']);
+    assert.deepEqual(guess(['そ','さ'],'天'),['b','a']);
+    assert.deepEqual(guess(['そ','そ'],'火'),['','']);
+    assert.deepEqual(guess(['そ'],'火',['a']),['c']);
+    assert.deepEqual(guess(['そ'],'水'),['']);
+    assert.deepEqual(guess(['さ'],''),['']);
+});

@@ -492,4 +492,46 @@ with sync_playwright() as p:
     assert values('.scan-letter')==list('そんけし')
     assert values('.scan-unit')==['3751','3554','5459','3743']
     assert not errors,errors
+    # Two played units, two empty slots, three fixed letters and a replacement hand.
+    a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
+        squad:'3059 3751 2251 3554 2516 5459 2675 3743 5115 4337'.split(' ')}))""")
+    a.reload()
+    tab('battle')
+    a.click('#scan')
+    updated=a.evaluate("""async data=>{
+        const image=new Image();image.src='data:image/jpeg;base64,'+data;await image.decode();
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+        canvas.width=591;canvas.height=1280;ctx.drawImage(image,0,0);
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+        for(const [x,y,c] of [[52,618,'そ'],[376,618,'し'],[76,1014,'つ'],[515,1014,'と']]){
+            const board=y===618,r=board?33:41;
+            const gradient=ctx.createLinearGradient(x,y-r,x,y+r);
+            const colors=x<100?['#fffffa','#e3f7ff','#ffd5ec']:['#6c1749','#240024','#762150'];
+            colors.forEach((color,i)=>gradient.addColorStop(i/2,color));
+            ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=gradient;ctx.fill();
+            ctx.lineWidth=3;ctx.strokeStyle='#ffda70';ctx.stroke();
+            ctx.fillStyle='#101944';ctx.strokeStyle='white';ctx.lineWidth=4;
+            ctx.font='900 '+(board?43:48)+'px "Noto Sans CJK JP"';ctx.strokeText(c,x,y);ctx.fillText(c,x,y)
+        }
+        return canvas.toDataURL('image/jpeg',.91).split(',')[1]
+    }""",photo)
+    a.set_input_files('#scanner input[type=file]',{'name':'played.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(updated)})
+    a.click('#recognize')
+    a.wait_for_selector('#applyBoth')
+    assert values('#review .seven input')==['そ','','こ','う','し','','う'],values('#review .seven input')
+    assert a.locator('#placedList b[data-element]').all_text_contents()==['天','冥'],a.inner_text('#placedList')
+    assert 'ソフィスト' in a.inner_text('#placedList') and 'シンジツ' in a.inner_text('#placedList'),a.inner_text('#placedList')
+    assert values('.scan-unit')==['5115','3554','5459','4337'],values('.scan-unit')
+    assert not a.locator('.scan-unit option[value="3751"],.scan-unit option[value="3743"]').count()
+    for width in [320,390]:
+        a.set_viewport_size({'width':width,'height':844})
+        no_overflow()
+    a.click('[data-unmark="0"]')
+    assert a.locator('.scan-unit option[value="3751"]').count()==4
+    a.click('[data-mark="0"]')
+    a.click('[data-placed-id="3751"]')
+    a.click('#applyBoth')
+    assert a.locator('#trial .mine').count()==2
+    assert 'ソフィスト' in a.inner_text('#trial') and 'シンジツ' in a.inner_text('#trial')
+    assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

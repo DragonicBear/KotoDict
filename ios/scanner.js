@@ -4,7 +4,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
     <input type="file" accept="image/*" aria-label="Screenshot">
     <button id="pasteImage">${t('Paste copied photo','コピーした画像を貼り付け')}</button>
     <div hidden id="crop"><canvas></canvas>
-    ${[['y',t('Row','高さ'),45,0,100],['width',t('Board width','幅'),96,35,100],['x',t('Horizontal position','左右'),50,0,100]].map(([id,label,value,min,max])=>`<label>${label}<input id="crop-${id}" type="range" min="${min}" max="${max}" value="${value}" step=".2"></label>`).join('')}
+    ${[['y',t('Row','高さ'),45,0,100],['width',t('Board width','幅'),96,35,100],['x',t('Horizontal position','左右'),50,0,100]].map(([id,label,value,min,max])=>`<label>${label}<input id="crop-${id}" type="range" min="${min}" max="${max}" value="${value}" step="${id==='y' ? .05 : .2}"></label>`).join('')}
     ${deck.length?`<label class="row"><input type="checkbox" id="scanHand" checked>${t('Match A–D to deck','デッキから手札を照合')}</label>
     <label id="handAdjust">${t('Hand row · centre gold boxes on large kana','手札の高さ・金枠を大きな文字に合わせる')}<input id="handY" type="range" min="5" max="95" value="79" step=".1"></label>`:
     `<small>${t('Add units to Deck for hand recognition.','手札認識にはデッキを編成してください。')}</small>`}
@@ -53,7 +53,9 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             image=img;
             const fit=TileReader.locate(img);
             $('#crop-width').value=fit?.width||96;
-            $('#crop-y').value=fit?.y||48;
+            // Move only the board down two pixels at the 591px reference width.
+            const pitch=img.width*(fit?.width||96)/700;
+            $('#crop-y').value=(fit?.y??48)+100*(2*img.width/591)/Math.max(1,img.height-pitch);
             $('#crop-x').value=50;
             if($('#handY'))$('#handY').value=fit?fit.y*(1-fit.width*img.width/700/img.height)+(fit.width/14+67)*img.width/img.height:79;
             $('#crop').hidden=false;draw();
@@ -79,23 +81,37 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
         const cell=document.createElement('canvas');cell.width=cell.height=TileReader.side;
         const crop=cell.getContext('2d');
         read.disabled=true;$('#review').replaceChildren();
-        const values=[];
+        const values=[],elements=[];
         try{
             for(let i=0;i<7;i++){
                 status.textContent=(i+1)+' / 7';
                 crop.drawImage(image,left+i*size,top,size,size,0,0,cell.width,cell.height);
-                const result=await TileReader.read(TileReader.extract(crop));
+                const element=HandVision.element(crop,true);
+                elements.push(element);
+                const result=await TileReader.read(TileReader.extract(crop,!!element));
                 if(current!==run||!box.isConnected)return;
                 values.push(result);
             }
             status.textContent=values.some(Boolean)?t('Check every tile before applying.','認識結果を確認してください。'):t('No letters detected. Adjust the row or enter the letters below.','文字なし。位置を調整するか下に入力してください。');
             $('#review').innerHTML='<div class="seven">'+values.map((c,i)=>`<input aria-label="OCR ${i+1}" value="${esc(c)}" placeholder="·">`).join('')+'</div>'+
                 '<div class="seven mark-row">'+values.map((_,i)=>`<button data-mark="${i}" aria-label="${t('Choose unit for tile','配置キャラを選択')} ${i+1}"></button>`).join('')+'</div>'+
-                `<small>${t('Tap Unit under a played letter. Leave fixed letters unmarked.','配置済みの文字の下で「キャラ」を選択。固定文字はそのまま。')}</small>
+                `<small>${t('Check coloured tiles. Tap a tile’s button to choose or change its unit.','色付きのマスを確認。文字の下のボタンでキャラを選択・変更できます。')}</small>
                 <div id="placedList"></div><div id="placedPicker"></div><small id="boardStatus" role="status"></small>
                 <button id="applyScan">${t('Use these tiles','反映')}</button>`;
             const boardFields=[...box.querySelectorAll('#review .seven input')];
-            const marks=[...box.querySelectorAll('[data-mark]')],placed=Array(7).fill('');
+            const marks=[...box.querySelectorAll('[data-mark]')];
+            const pool=[...deck,...units.filter(u=>oldHand.includes(u.id)&&!deck.some(v=>v.id===u.id))];
+            const automatic=new Set();
+            const placed=Array(7).fill('');
+            // More than four plays plus openings is impossible. Leave noisy
+            // detections for manual review instead of guessing an invalid board.
+            if(values.filter((c,i)=>!c||elements[i]).length<=4){
+                const hints=elements.map(element=>({element,previous:oldHand}));
+                matchHand(values,pool,hints).ids.forEach((id,i)=>{
+                    if(id){placed[i]=id;automatic.add(i)}
+                });
+            }
+            const badge=i=>elements[i]?`<b data-element="${elements[i]}">${elements[i]}</b>`:'';
             const chars=()=>boardFields.map(el=>kana(el.value.trim()));
             const byId=new Map(units.map(u=>[u.id,u])),deckIds=new Set(deck.map(u=>u.id));
             let editing=-1,refreshHand=()=>{};
@@ -108,14 +124,24 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 $('#applyScan').disabled=invalid||tooMany||!row.some(Boolean);
                 marks.forEach((btn,i)=>{
                     btn.disabled=!/^[ぁ-ゖー]$/.test(row[i]);
-                    btn.textContent=placed[i]?'✓':t('Unit','キャラ');
+                    btn.innerHTML=badge(i)||(placed[i]?'✓':t('Unit','キャラ'));
+                    btn.title=placed[i]?byId.get(placed[i]).name:elements[i]||'';
                     btn.setAttribute('aria-pressed',!!placed[i]||editing===i);
                 });
-                $('#placedList').innerHTML=placed.map((id,i)=>id?`<div class="row"><b>${i+1} · ${esc(row[i])}</b>
-                    <span class="grow">${esc(byId.get(id).name)}</span><button data-unmark="${i}">${t('Remove','解除')}</button></div>`:'').join('');
+                $('#placedList').innerHTML=placed.map((id,i)=>{
+                    if(!id&&!elements[i])return '';
+                    const name=id?esc(byId.get(id).name):t('Choose unit','キャラを選択');
+                    return `<div class="row"><b>${i+1} · ${esc(row[i]||'？')}</b>${badge(i)}
+                        <button class="grow scan-guess" data-edit-mark="${i}" ${marks[i].disabled?'disabled':''}>
+                        ${automatic.has(i)?t('Suggested · ','候補 · '):''}${name}</button>
+                        <button data-unmark="${i}">${t('Remove','解除')}</button></div>`;
+                }).join('');
+                box.querySelectorAll('[data-edit-mark]').forEach(b=>b.onclick=()=>marks[Number(b.dataset.editMark)].click());
                 box.querySelectorAll('[data-unmark]').forEach(b=>b.onclick=()=>assign(Number(b.dataset.unmark),''));
             }
             function assign(i,id){
+                automatic.delete(i);
+                if(!id)elements[i]='';
                 placed[i]=id;editing=-1;$('#placedPicker').replaceChildren();
                 check();refreshHand();
             }
@@ -128,7 +154,8 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                     <input type="search" id="placedQuery" placeholder="${t('Search by name or kana','名前・文字で検索')}">
                     <div id="placedChoices"></div>`;
                 const candidates=units.filter(u=>!placed.includes(u.id)||placed[i]===u.id);
-                const priority=u=>(u.hiragana.includes(c)?0:3)+(oldHand.includes(u.id)?0:deckIds.has(u.id)?1:2);
+                const priority=u=>(u.hiragana.includes(c)?0:8)+(elements[i]&&u.attribute!==elements[i]?4:0)+
+                    (oldHand.includes(u.id)?0:deckIds.has(u.id)?1:2);
                 candidates.sort((a,b)=>priority(a)-priority(b));
                 function list(){
                     const q=$('#placedQuery').value.trim(),reading=kana(q);
@@ -136,7 +163,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                     $('#placedChoices').innerHTML=found.map(u=>{
                         const slot=oldHand.indexOf(u.id);
                         const source=slot>=0?'ABCD'[slot]:deckIds.has(u.id)?t('Deck','デッキ'):'';
-                        return `<button class="wide" data-placed-id="${esc(u.id)}">${u.hiragana.includes(c)?'★ ':''}${source} ${esc(u.name)} · ${esc(u.hiragana)}</button>`;
+                        return `<button class="wide" data-placed-id="${esc(u.id)}">${u.hiragana.includes(c)?'★ ':''}${source} ${esc(u.attribute)} ${esc(u.name)} · ${esc(u.hiragana)}</button>`;
                     }).join('')||t('No matches','該当なし');
                 }
                 $('#placedChoices').onclick=e=>{
@@ -145,7 +172,16 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 };
                 $('#placedQuery').oninput=list;list();
             });
-            boardFields.forEach((el,i)=>el.oninput=()=>assign(i,''));
+            boardFields.forEach((el,i)=>el.oninput=()=>{
+                const c=chars()[i];
+                const matches=pool.filter(u=>c&&elements[i]&&u.attribute===elements[i]&&u.hiragana.includes(c)&&
+                    (!placed.includes(u.id)||placed[i]===u.id));
+                const id=matches.length===1?matches[0].id:'';
+                editing=-1;$('#placedPicker').replaceChildren();
+                placed[i]=id;
+                if(id)automatic.add(i);else automatic.delete(i);
+                check();refreshHand();
+            });
             check();
             const close=()=>{run++;box.replaceChildren();box.onpaste=null};
             $('#applyScan').onclick=()=>{apply(chars(),placed);close()};

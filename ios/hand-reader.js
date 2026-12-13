@@ -14,7 +14,13 @@ function lineScore(unit,line){
 function matchHand(readings,deck,hints=[]){
     const options=readings.map((reading,slot)=>deck.flatMap((unit,i)=>{
         if(!reading||![...reading].every(c=>unit.hiragana.includes(c)))return [];
-        const {element,line}=hints[slot]||{};
+        const {element,line,previous}=hints[slot]||{};
+        // On the board only a colour match can identify a placed unit.
+        // Prior hand membership helps distinguish equal-element candidates.
+        if(previous){
+            if(!element||unit.attribute!==element)return [];
+            return [{i,score:10000+10*Number(previous.includes(unit.id))+Number(unit.hiragana.startsWith(reading[0]))}];
+        }
         const color=element&&unit.attribute===element?1:0;
         return [{i,score:10000+color*1000+lineScore(unit,line)*10+Number(unit.hiragana.startsWith(reading[0]))}];
     }).sort((a,b)=>b.score-a.score));

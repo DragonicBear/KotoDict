@@ -222,3 +222,5 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 }
 #companion .scan-clues { margin:-5px 0 10px 22px; font-weight:600; letter-spacing:.02em }
 #companion .scan-clues:empty { display:none }
+#companion #placedList .scan-guess { text-align:left; overflow-wrap:anywhere; padding-inline:8px }
+#companion .mark-row b[data-element] { padding-inline:4px; font-size:13px }

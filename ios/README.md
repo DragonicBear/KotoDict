@@ -62,7 +62,7 @@ git fetch origin ios-catalog
 git show FETCH_HEAD:catalog.json > ios/catalog.json
 ```
 
-The app reads bundled and cached dictionaries locally. Only **More → Check for updates** contacts GitHub for new words, characters and catalog data. The native iOS client checks both GitHub branches independently. If GitHub's version list is unavailable the app requests the raw files directly, which may use more data. Each changed file is checked against available metadata, validated and saved atomically. The status for each file appears in More. A failed download leaves the corresponding local data in place. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
+The app reads bundled and cached dictionaries locally. Only **More → Check for updates** contacts GitHub for new words, characters and catalog data. The native iOS client checks both GitHub branches independently. It requests a specific revision first to avoid stale branch downloads, then falls back to the branch path if needed. If GitHub's version list is unavailable the app requests the raw files directly, which may use more data. Each changed file is checked against available metadata, validated and saved atomically. The status for each file appears in More. A failed download leaves the corresponding local data in place. Reload or reopen to apply downloads. Removing guest data removes downloaded copies and saved settings.
 
 Build on Debian with Python, Pillow, ziglang 0.13.0, fonts-noto-cjk and lld-19. Browser checks also need Playwright and /usr/bin/chromium.
 

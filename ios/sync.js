@@ -71,16 +71,24 @@ const KotoSync = (() => {
     async function tree(branch){
         try{
             const result=JSON.parse(await get('https://api.github.com/repos/'+repo+'/git/trees/'+branch));
-            if(Array.isArray(result.tree))return result.tree;
+            if(Array.isArray(result.tree))return result;
         }catch{/* The GitHub API can be rate limited independently of raw downloads. */}
-        return [];
+        return {tree:[]};
     }
-    async function update(key,branch,list){
+    async function update(key,branch,{tree:list,sha:revision}){
         const path=key+'.json';
         const file=list.find(f=>f.path===path&&/^[a-f0-9]{40}$/.test(f.sha)&&Number.isSafeInteger(f.size));
         if(file&&versions[key]===file.sha)return false;
-        const url='https://raw.githubusercontent.com/'+repo+'/'+branch+'/'+path;
-        const text=await get(url+(file?'?v='+file.sha:'?check='+Date.now()));
+        // The raw branch URL may still serve the preceding file for a few
+        // minutes. Prefer the immutable revision, then verify any branch fallback.
+        const raw=ref=>'https://raw.githubusercontent.com/'+repo+'/'+ref+'/'+path;
+        const fallback=raw('refs/heads/'+branch)+(file?'?v='+file.sha:'?check='+Date.now());
+        let text;
+        if(file&&/^[a-f0-9]{40}$/.test(revision)){
+            try{text=await get(raw(revision)+'?v='+file.sha)}
+            catch{/* A tree identifier may not resolve as a commit on the raw host. */}
+        }
+        if(text===undefined)text=await get(fallback);
         const bytes=new TextEncoder().encode(text);
         if(file&&bytes.length!==file.size)throw Error('Incomplete download');
         let sha=file?.sha;

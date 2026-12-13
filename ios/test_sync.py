@@ -22,7 +22,7 @@ def handle(route):
             data = body.encode()
             sha = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
             tree.append(dict(path=k+'.json',sha=sha,size=len(data)))
-        return route.fulfill(json=dict(tree=tree))
+        return route.fulfill(json=dict(sha='f'*40,tree=tree))
     for k,body in files.items():
         if k+'.json?' in url:
             return route.fulfill(body=body)
@@ -59,6 +59,7 @@ with sync_playwright() as p:
         if len(saved)==3 and not saved["catalog"].startswith("0"*40): break
         page.wait_for_timeout(100)
     assert all(saved[k][41:]==v for k,v in files.items())
+    assert all('/'+'f'*40+'/' in url for url in requests if 'raw.githubusercontent.com' in url)
     context.set_offline(True)
     page.reload()
     page.wait_for_selector('#mainContent')

@@ -49,8 +49,8 @@ function startCompanion({characters,words,find,map,kana,themes}) {
     const normalizeEX=key=>key.replace(/^([0-9]+)(?=-)/,baseId);
     for(const key of ['exOff','exSpent'])state[key]=[...new Set(state[key].map(normalizeEX))];
     state.exTurn=normalizeEX(state.exTurn);
-    const tiers={miracle:t('Miracle','ミラクル'),dream:t('Dream','ドリーム'),grand:t('Grand','グランド'),legend:t('Legend','レジェンド'),special:t('Special','スペシャル'),none:t('Standard','通常')};
     const collab=t('Collab','コラボ');
+    const tiers={none:t('Standard','通常'),special:t('Special','スペシャル'),legend:t('Legend','レジェンド'),grand:t('Grand','グランド'),collab,dream:t('Dream','ドリーム'),miracle:t('Miracle','ミラクル')};
     const tierLabel=u=>[u.collab&&collab,!(u.collab&&u.rar_d==='none')&&tiers[u.rar_d]].filter(Boolean).join(' · ');
     const displayName=u=>forms.get(u.id)?.some(v=>v.id!==u.id&&v.name===u.name)?u.fullName:u.name;
     function switchControl(u){
@@ -176,6 +176,10 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             }
             const {hand,tag,ex}=view;
             renderHand();
+            all('#quickBoard input').forEach((cell,i)=>{
+                cell.placeholder=pins[i]?.observed?pins[i].c:'·';
+                cell.classList.toggle('observed',!!pins[i]?.observed);
+            });
             const openings=state.board.filter(c=>!c).length;
             box.hidden=!openings||openings>4;
             if(box.hidden){box.replaceChildren();return}
@@ -192,6 +196,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
                         ${pin?esc(pin.c):'＋'}<small>${pin?tag(id)+(pin.kind?'★':''):p+1}</small></button>`;
                 }).join('')}</div>
                 ${count?`<p class="formed"><b>${t('Words now','成立したことば')}</b> · ${esc(names.join(' · ')||'—')}</p>`:''}
+                ${pins.map((pin,i)=>pin?.observed?`<small>${i+1} · ${esc(pin.c)} · ${esc(byId.get(pin.id).name)}</small>`:'').join('')}
                 <div id="drawChoices" class="row"></div><div id="trialDraw"></div>
                 <div id="trialPicker"></div>
                 <small>${count===openings?t('All tiles filled. Tap a played tile to edit it.','配置完了。配置済みの文字をタップして変更。'):count?t('Choose another unit or draw a replacement. Tap a played tile to edit it.','次のキャラを選択するか手札を補充。配置済みの文字をタップして変更。'):t('Tap + to place a unit.','＋でキャラを配置。')}</small>`;
@@ -341,7 +346,11 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             revision++;save();$('#moves').replaceChildren();
             clearTimeout(timer);
             const key=JSON.stringify([state.board,state.tiles,state.exUsed,state.exOff]);
-            if(key!==boardKey){resetTrial();boardKey=key}
+            if(key!==boardKey){
+                // Editing gimmicks or marking a spent EX only invalidates hypothetical plays.
+                const confirmed=pins.map((pin,i)=>pin?.observed&&!state.board[i]?pin:null);
+                resetTrial();pins=confirmed;boardKey=key;
+            }
             pick(-1);
             turnEX();
             drawTrial();
@@ -395,8 +404,17 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             };
         });
         go('resetBoard',()=>{state.tiles.fill('');state.board.fill('');state.weakness='';change();battle()});
-        go('scan',()=>openScanner($('#scanner'),update,t,roster(),state.hand.slice(),ids=>{
-            resetTrial();state.hand=ids;state.searchPick='';change();
+        go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,ids)=>{
+            resetTrial();
+            if(ids)state.hand=ids;
+            state.searchPick='';
+            if(row){
+                row.forEach((c,i)=>update(i,placed[i]?'':c));
+                // A screenshot can include a replacement hand drawn after these plays.
+                pins=placed.map((id,i)=>id?{id,c:row[i],source:state.hand.includes(id)?state.hand.indexOf(id):SCANNED,observed:true}:null);
+            }
+            change();
+            if(pins.some(Boolean))$('#trial').scrollIntoView({block:'nearest'});
         },esc));
         for(const k of ['rank','weakness']) $('#'+k).onchange=e=>{state[k]=e.target.value;change()};
         function quests(){
@@ -524,10 +542,11 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         }
         return alphabet;
     }
+    const SCANNED=-2; // Already played, outside the current A–D hand.
     function battleUnits(pins){
         const full=state.fullDeck,active=handView(pins);
         const current=active.map(x=>x.id);
-        const played=pins.filter(pin=>pin&&pin.source>=0).map(pin=>pin.id);
+        const played=pins.filter(pin=>pin&&(pin.source>=0||pin.source===SCANNED)).map(pin=>pin.id);
         const ex=enabledEX([...current,...played]);
         const search=ex.search&&$('#searchPick')?.value;
         const pool=full?[...new Set([...state.squad,...current.filter(Boolean),...played])]:
@@ -538,7 +557,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             return u&&{...u,searchOnly:id===search,hiragana:available(u),handSlot,depth:pin?.depth??active[handSlot]?.depth,comboBonus:comboBonus(u),
                 conditions:u.conditions?.map(c=>state.blessed.includes(id)?c.replace(/※祝福で解放[（(]pt[:：]\d+[)）]$/,''):c)};
         });
-        const tag=i=>hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]+(hand[i].depth?hand[i].depth+1:''):'#'+(state.squad.indexOf(hand[i].id)+1);
+        const tag=i=>hand[i].handSlot===SCANNED?'◆':hand[i].handSlot>=0?'ABCD'[hand[i].handSlot]+(hand[i].depth?hand[i].depth+1:''):'#'+(state.squad.indexOf(hand[i].id)+1);
         return {full,ex,hand,tag};
     }
     async function solve({auto,pins,onPin}){
@@ -592,7 +611,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             const id=slots[j],unit=hand[id],held=unit.handSlot>=0;
             const themes=BattleEngine.themesAt(words,p,map);
             const bonus=unit.comboBonus&&words.some(w=>w.start<=p&&p<=w.end)?unit.comboBonus:0;
-            return `<p class="played"><b class="source ${held?'held':'reserve'}">${held?t('Hand','手札'):t('Deck','デッキ')} ${tag(id)}</b>
+            return `<p class="played"><b class="source ${held?'held':'reserve'}">${unit.handSlot===SCANNED?t('Board','盤面'):held?t('Hand','手札'):t('Deck','デッキ')} ${tag(id)}</b>
                 <strong>${esc(text[p])}</strong> · ${esc(unit.name)} ${bonus?`<b class="tags">+${bonus} ${t('combo','コンボ')}</b>`:''}
                 <small>${esc(triggers[j]?'✓ '+triggers[j]:triggers[j]===null?'? '+skills(unit):t('No Sugowaza','発動なし'))}</small>
                 <small class="unit-themes">${t('Themes','テーマ')} · ${esc(themes.join(' · ')||'—')}</small></p>`;
@@ -826,7 +845,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         <select id="race" class="grow" aria-label="Species">${option('',t('Race','種族'))+[...new Set(units.map(u=>u.race).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select></div>
         <select id="group" aria-label="${t('Group','グループ')}">${option('',t('All groups','全グループ'))+groups.map(g=>option(g,g)).join('')}</select>
         <div class="row">
-          <select id="tier" class="grow" aria-label="Tier">${options({'':t('All tiers','全レアリティ'),collab,...tiers})}</select>
+          <select id="tier" class="grow" aria-label="Tier">${options({'':t('All tiers','全レアリティ'),...tiers})}</select>
           <select id="unitSort" class="grow" aria-label="Sort units">${options({'':t('Catalog order','標準順'),tier:t('By tier','レアリティ順'),collab:t('Collab first','コラボ優先')})}</select>
         </div>
         <div class="row skill-filters">
@@ -868,7 +887,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
             } else if(q) matches.sort((a,b)=>Number(b.name===q||b.name_ruby===reading)-Number(a.name===q||a.name_ruby===reading));
             if(sort){
                 const order=Object.keys(tiers);
-                const rank=u=>order.includes(u.rar_d)?order.indexOf(u.rar_d):order.length;
+                const rank=u=>Math.max(order.indexOf(u.rar_d),u.collab?order.indexOf('collab'):0);
                 matches.sort((a,b)=>(sort==='collab'&&Number(!!b.collab)-Number(!!a.collab))||rank(a)-rank(b));
             }
             $('#matchCount').textContent=matches.length+' '+t('matches','件')+' · '+state.owned.length+' '+t('owned','所持');

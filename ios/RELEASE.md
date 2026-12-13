@@ -1,11 +1,7 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-- **Units** and **Deck** share +combo blessing settings. Edit a blessing directly on its unit card.
-- **Switch form** changes the active form in Units, Deck and the current hand. This release pairs 51 units. For another 13 entries, the catalog lists a switch target without a playable record.
-- **Tier** filters and sorting include Special, Legend, Grand, Dream and Miracle. Collab can appear alongside another tier.
-- **Grant All Guards** groups Muon and Nhelp together. Expand the group to see each skill’s name and additional effects.
-- **Translate · Google** opens Japanese text in Google Translate in an in-app browser. This requires a connection and sends the selected text to Google.
-- **Words** puts Save pattern beside the search field and removes the example row.
-- **Battle → Scan screenshot** can match the four large hand kana to the active deck. Adjust the gold boxes, correct readings or choose matches, then apply the board, the hand or both. Unselected slots keep their previous units. Screenshots stay on the device.
+- In **Battle → Scan screenshot**, correct the kana and tap **Unit** under any letter already played. Choose its character by name or kana. Stars identify matching readings, with hand and deck matches first. Leave fixed letters unmarked.
+- Apply the board alone or together with A–D. Selected units appear in **Try placements**, contribute to skills and combos, and cannot be played twice. Tap a placed tile to edit or remove it. The scanner accepts a changed letter even if the unit does not normally have it. Mark any EX used separately.
+- **Units → By tier** now sorts Standard → Special → Legend → Grand → Collab → Dream → Miracle. A unit with two labels sorts under the later tier and remains searchable under both.
 
-Browser tests use simulated native services and a generated screenshot. Please check OCR results before applying them. Device testing is pending.
+The scanner processes screenshots locally. Review the results before applying. Browser tests use simulated native services.

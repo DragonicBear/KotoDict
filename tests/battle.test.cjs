@@ -197,3 +197,15 @@ test('a trial consumes at most one EX and respects wall boundaries',async()=>{
     assert.deepEqual(await solve({...opts,board,hand,pins,ex,tiles:['copy']}),[]);
     assert.deepEqual(plays(hand[0],'copy',ex,['か']),[{c:'あ',kind:'guard'}]);
 });
+
+test('a confirmed screenshot play keeps its changed kana and bonus without reusing the unit',async()=>{
+    const board=['','い','','い','み','み','み'];
+    const hand=[{...unit,id:'played',hiragana:'む',comboBonus:2,handSlot:-2},{...unit,id:'next',handSlot:0}];
+    const pins=[{id:'played',c:'あ',observed:true}];
+    const [best]=await solve({...opts,board,hand,pins});
+    assert.deepEqual(best.slots,[0,1]);
+    assert.equal(best.score.combo,6);
+    assert.equal(best.score.fromHand,1);
+    assert.equal(best.ex,null);
+    assert.deepEqual(await solve({...opts,board,hand,pins:[{...pins[0],observed:false}]}),[]);
+});

@@ -187,3 +187,10 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion .translate { font-size:13px; padding:6px 12px; margin:4px 0 }
 #companion #review .scan-letter { width:64px; flex:none }
 #companion #review .scan-unit { min-width:0; width:0; flex:1 }
+#companion .mark-row { margin-top:-6px }
+#companion .mark-row button { font-size:11px; min-height:36px; line-height:1.2 }
+#companion #placedChoices { margin-top:6px; max-height:215px; overflow:auto }
+#companion #placedChoices button { text-align:left; margin-bottom:4px; overflow-wrap:anywhere }
+#companion #placedList span { overflow-wrap:anywhere }
+#companion #quickBoard .observed { background:var(--blue) }
+#companion #quickBoard .observed::placeholder { color:white; opacity:1 }

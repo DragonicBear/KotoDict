@@ -369,7 +369,7 @@ with sync_playwright() as p:
         no_overflow()
     assert not errors,errors
     a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
-        squad:['26','1827','1837','5374'],hand:['','','','']}))""")
+        owned:['3446','2883','1913','1627','1564','1725','1938','26'],squad:['26','1827','1837','5374'],hand:['','','','']}))""")
     a.reload()
     tab('battle')
     a.click('#scan')
@@ -387,13 +387,38 @@ with sync_playwright() as p:
     for width in [320,390]:
         a.set_viewport_size({'width':width,'height':844})
         no_overflow()
+    a.fill('[aria-label="OCR 3"]','し')
+    a.click('[data-mark="2"]')
+    a.click('[data-placed-id="1837"]')
+    assert not a.locator('.scan-unit option[value="1837"]').count()
+    a.click('[data-unmark="2"]')
+    a.click('[data-mark="2"]')
+    a.fill('#placedQuery','ダセット')
+    a.click('[data-placed-id="28"]')
+    assert 'ダセット' in a.inner_text('#placedList')
     a.click('#applyBoth')
+    assert 'ダセット' in a.inner_text('#trial')
+    assert 'し' in a.inner_text('[data-place="2"]')
+    a.wait_for_selector('#moves article')
+    assert 'Board' in a.locator('#moves article .source').first.inner_text()
+    a.select_option('#exUsed','1827-0')
+    assert 'ダセット' in a.inner_text('#trial')
+    a.click('#deckMode')
+    assert 'ダセット' in a.inner_text('#trial')
+    a.click('[data-place="2"]')
+    a.click('#removePin')
+    assert not a.locator('#trial .mine').count()
     assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).hand")==['26','1827','1837','5374']
     tab('units')
     a.select_option('#tier','collab')
     a.select_option('#unitSort','tier')
-    assert 'Miracle' in a.locator('.tier-label').first.inner_text()
+    assert a.locator('#tier option').all_text_contents()[1:]==['Standard','Special','Legend','Grand','Collab','Dream','Miracle']
+    assert 'Collab' in a.locator('.tier-label').first.inner_text()
+    assert not any('Miracle' in label or 'Dream' in label for label in a.locator('.tier-label').all_text_contents())
     a.select_option('#tier','')
+    a.select_option('#scope','owned')
+    assert a.locator('.tier-label').all_text_contents()==['Standard','Special','Legend','Grand','Collab · Special','Collab','Collab · Dream','Collab · Miracle']
+    a.select_option('#scope','all')
     a.fill('#unitQuery','イィタル＆ヨヨヨミ')
     card=a.locator('[data-family="1707"]')
     assert card.count()==1

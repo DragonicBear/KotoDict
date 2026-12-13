@@ -173,6 +173,8 @@ const BattleEngine = (() => {
             hand.forEach((u,id)=>{
                 const pin=pins[p];
                 if(!u||(pin?pin.id!==u.id:reserved.has(u.id)))return;
+                // A confirmed screenshot records the resulting kana, even after Copy or Change.
+                if(pin?.observed){add(pin.c,id,null);return}
                 for(const {c,kind} of plays(u,tiles[p],ex,alphabet)){
                     if(!pin||c===pin.c)add(c,id,kind);
                 }

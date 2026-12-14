@@ -4,12 +4,24 @@ const patternInput=document.getElementById('textSearch');
 const sortInput=document.getElementById('sortSelect');
 const filters=document.getElementById('filtersSection');
 const lengths=Array.from(document.querySelectorAll('input[name="chars"]'));
-let searchTimer;
+const useDeck=document.getElementById('useDeck');
+const deckHint=document.getElementById('deckHint');
+let deckUnits=[],searchTimer;
+
+function updateWordDeck(roster,t){
+    deckUnits=roster.map(unit=>({chars:BattleEngine.plays(unit,'',{}).map(play=>play.c)}));
+    document.getElementById('deckLabel').textContent=t('Use current deck','現在のデッキを使う')+' · '+deckUnits.length+'/12';
+    deckHint.textContent=deckUnits.length
+        ?t('Each unit fills one dash. Without dashes, the deck must cover the whole word.',
+           '「-」1つにつき1体を使います。「-」がない場合はすべての文字をデッキで作ります。')
+        :t('Add units or load a preset in Deck.','デッキでキャラを追加するか、保存したデッキを読み込んでください。');
+    if(useDeck.checked)scheduleSearch();
+}
 
 function persistAppState(){
     try{
         localStorage.setItem(searchKey,JSON.stringify({
-            pattern:patternInput.value,sort:sortInput.value,lengths:lengths.filter(x=>x.checked).map(x=>x.value),
+            useDeck:useDeck.checked,pattern:patternInput.value,sort:sortInput.value,lengths:lengths.filter(x=>x.checked).map(x=>x.value),
             themes:[...selectedThemes],themeQuery:themeSearchInput.value,open:filters.open
         }));
     }catch{
@@ -30,6 +42,7 @@ function init(){
     try{
         const saved=JSON.parse(localStorage.getItem(searchKey)??localStorage.getItem('kotodict-app-state-v1'));
         if(saved){
+            useDeck.checked=saved.useDeck===true;
             if(typeof saved.pattern==='string')patternInput.value=saved.pattern;
             if([...sortInput.options].some(x=>x.value===saved.sort))sortInput.value=saved.sort;
             lengths.forEach(x=>x.checked=!!saved.lengths?.includes(x.value));
@@ -57,6 +70,7 @@ function init(){
     });
     filters.ontoggle=persistAppState;
     lengths.forEach(x=>x.onchange=()=>scheduleSearch());
+    useDeck.onchange=()=>scheduleSearch();
     sortInput.onchange=()=>scheduleSearch();
     patternInput.oninput=()=>scheduleSearch(150);
     patternInput.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)patternInput.blur()};
@@ -79,10 +93,21 @@ function searchWords(){
     const exact=/^(?:".*"|“.*”)$/.test(pattern);
     const query=exact?pattern.slice(1,-1):pattern;
     const wildcard=query.includes('-');
+    const letters=wildcard?[...query]:null;
     const sizes=lengths.filter(x=>x.checked).map(x=>Number(x.value));
     const themes=[...selectedThemes];
     list.replaceChildren();
-    if(!pattern&&!sizes.length&&!themes.length){
+    deckHint.hidden=!useDeck.checked;
+    if(useDeck.checked&&!deckUnits.length){
+        count.textContent='';
+        return;
+    }
+    const countMatches=useDeck.checked?createUnitCounter(deckUnits):null;
+    const fixed=new Set();
+    if(countMatches&&wildcard){
+        for(let i=0;i<query.length;i++)if(query[i]!=='-')fixed.add(i);
+    }
+    if(!countMatches&&!pattern&&!sizes.length&&!themes.length){
         count.textContent=`Waiting for input... (${d.length} words)`;
         return;
     }
@@ -93,9 +118,13 @@ function searchWords(){
         const word=w.word;
         if(sizes.length&&!sizes.includes(word.length))continue;
         if(wildcard){
-            if(word.length!==query.length||![...query].every((c,i)=>c==='-'||word[i]===c))continue;
+            if(word.length!==query.length||!letters.every((c,i)=>c==='-'||word[i]===c))continue;
         }else if(exact?word!==query:!word.includes(query))continue;
         if(themes.length&&!wordMatchesThemes(word,themes))continue;
+        if(countMatches){
+            const needed=word.length-fixed.size;
+            if(needed>deckUnits.length||countMatches(word,fixed,needed)!==needed)continue;
+        }
         const rank=sort.startsWith('combo')?w.combo:word.length;
         if(!buckets.has(rank))buckets.set(rank,[]);
         const bucket=buckets.get(rank);

@@ -1,4 +1,4 @@
-function startCompanion({characters,words,find,map,kana,themes}) {
+function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) {
     const root=document.createElement('div');
     root.id='companion';
     document.getElementById('mainContent').before(root);
@@ -127,6 +127,7 @@ function startCompanion({characters,words,find,map,kana,themes}) {
         all('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===name));
         document.body.classList.toggle('alt-page',name!=='solver');
         content.replaceChildren();
+        if(name==='solver') updateWordDeck(roster(),t);
         if(name==='battle') battle();
         if(name==='deck') deckPage();
         if(name==='units') library();

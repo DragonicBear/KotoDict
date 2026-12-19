@@ -28,6 +28,18 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         units.push({...c,id:'local-'+c.name+'-'+c.hiragana,gimmick_en:[],gimmick_jp:[]});
     const portraits=createPortraits(units,t);
     const byId=new Map(units.map(u=>[u.id,u]));
+    // The DB reassigned two Christmas cards in December 2026.
+    const replacement=id=>({'5920':'5928','5921':'5929'})[id]||id;
+    for(const key of ['squad','hand','owned','blessed','comboBlessed'])
+        state[key]=state[key].map(replacement);
+    for(const deck of state.decks)deck.ids=deck.ids.map(replacement);
+    state.searchPick=replacement(state.searchPick);
+    for(const settings of [state.disabled,state.manualCombo]){
+        for(const id of ['5920','5921'])if(id in settings){
+            settings[replacement(id)]??=settings[id];
+            delete settings[id];
+        }
+    }
     const forms=formIndex(units);
     const baseId=id=>forms.get(id)?.[0].id||id;
     const families=[...new Set(forms.values())];
@@ -47,7 +59,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     loadForms([...state.squad,...state.hand,...state.owned]);
     state.comboBlessed=[...new Set(state.comboBlessed.map(baseId))];
     for(const [id,n] of Object.entries(state.manualCombo))state.manualCombo[baseId(id)]??=n;
-    const normalizeEX=key=>key.replace(/^([0-9]+)(?=-)/,baseId);
+    const normalizeEX=key=>key.replace(/^([0-9]+)(?=-)/,id=>baseId(replacement(id)));
     for(const key of ['exOff','exSpent'])state[key]=[...new Set(state[key].map(normalizeEX))];
     state.exTurn=normalizeEX(state.exTurn);
     const collab=t('Collab','コラボ');
@@ -861,7 +873,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         const groupKey=s=>s.normalize('NFKC').replace(/彩々の人/g,'彩々のひと');
         content.innerHTML=`<section class="panel">
         <div class="row spread"><h2>${title}</h2><small>${families.length} ${t('units','体')}</small></div>
-        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, kana, group or skill','名前・読み・文字・グループ・すごわざ')}">
+        <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, ID, kana, group or skill','名前・ID・読み・グループ・すごわざ')}">
         <div class="row"><select id="scope" class="grow" aria-label="Collection">${options({all:t('All units','すべて'),owned:t('Owned','所持'),squad:t('Battle deck','デッキ')},choices)}</select>
         <select id="trait" class="grow" aria-label="Ability">${options({'':t('Any ability','全特性'),...types})}</select></div>
         <div class="row"><select id="element" class="grow" aria-label="Element">${option('',t('Element','属性'))+[...new Set(units.map(u=>u.attribute).filter(Boolean))].sort().map(v=>option(v,v)).join('')}</select>
@@ -869,7 +881,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         <select id="group" aria-label="${t('Group','グループ')}">${option('',t('All groups','全グループ'))+groups.map(g=>option(g,g)).join('')}</select>
         <div class="row">
           <select id="tier" class="grow" aria-label="Tier">${options({'':t('All tiers','全レアリティ'),...tiers})}</select>
-          <select id="unitSort" class="grow" aria-label="Sort units">${options({'':t('Catalog order','標準順'),tier:t('By tier','レアリティ順'),collab:t('Collab first','コラボ優先')})}</select>
+          <select id="unitSort" class="grow" aria-label="Sort units">${options({newest:t('↓ Newest first','↓ 新しい順'),oldest:t('↑ Oldest first','↑ 古い順'),idDesc:t('↓ Highest ID','↓ ID降順'),idAsc:t('↑ Lowest ID','↑ ID昇順'),tier:t('By tier','レアリティ順'),collab:t('Collab first','コラボ優先')},state.unitSort)}</select>
         </div>
         <div class="row skill-filters">
           <label class="row"><input id="onlyEX" type="checkbox">${t('EX skills','EXスキル')}</label>
@@ -901,8 +913,21 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 if($('#onlyCombo').checked&&!u.passiveCombo&&u.blessingCombo!==null&&!u.blessingCombo)return false;
                 if(scope==='owned'&&!state.owned.includes(u.id)||scope==='squad'&&!state.squad.includes(u.id))return false;
                 if(!BattleEngine.guards(u,trait)||el&&u.attribute!==el||race&&u.race!==race||similar===u)return false;
-                return !q||forms.get(u.id).some(u=>u.fullName?.includes(q)||u.group_jp?.some(g=>groupKey(g).includes(groupQuery))||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading)||u.skill?.includes(q)||u.conditions?.some(s=>s.includes(q)));
+                return !q||forms.get(u.id).some(u=>u.id===q.replace(/^#/,'')||u.fullName?.includes(q)||u.group_jp?.some(g=>groupKey(g).includes(groupQuery))||u.name.includes(q)||kana(u.name).includes(reading)||u.name_ruby?.includes(reading)||u.hiragana.includes(reading)||u.skill?.includes(q)||u.conditions?.some(s=>s.includes(q)));
             });
+            if(sort==='idAsc'||sort==='idDesc'){
+                const direction=sort==='idAsc'?1:-1;
+                matches.sort((a,b)=>{
+                    const x=Number(a.id),y=Number(b.id);
+                    return Number.isFinite(x)&&Number.isFinite(y)?direction*(x-y):Number.isFinite(y)-Number.isFinite(x);
+                });
+            }else if(sort==='newest'||sort==='oldest'){
+                const direction=sort==='newest'?-1:1;
+                matches.sort((a,b)=>{
+                    if(!a.date||!b.date)return Number(!!b.date)-Number(!!a.date);
+                    return direction*(a.date.localeCompare(b.date)||Number(a.id)-Number(b.id));
+                });
+            }
             $('#alike').replaceChildren();
             if(similar){
                 const score=u=>[...available(similar)].filter(c=>available(u).includes(c)).length*3+similar.gimmick_en.filter(g=>BattleEngine.guards(u,g)).length*2;
@@ -910,7 +935,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 $('#alike').innerHTML=`<button id="unsort">${t('Similar to','類似')} ${esc(similar.name)} ×</button>`;
                 go('unsort',()=>{similar=null;render()});
             } else if(q) matches.sort((a,b)=>Number(b.name===q||b.name_ruby===reading)-Number(a.name===q||a.name_ruby===reading));
-            if(sort){
+            if(sort==='tier'||sort==='collab'){
                 const order=Object.keys(tiers);
                 const rank=u=>Math.max(order.indexOf(u.rar_d),u.collab?order.indexOf('collab'):0);
                 matches.sort((a,b)=>(sort==='collab'&&Number(!!b.collab)-Number(!!a.collab))||rank(a)-rank(b));
@@ -923,11 +948,12 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             for(const u of matches.slice(0,limit)){
                 const card=document.createElement('article');
                 card.className='unit-card';
+                card.dataset.id=u.id;
                 const owned=state.owned.includes(u.id),member=state.squad.includes(u.id);
                 const tooMany=!member&&state.squad.length>=12;
                 card.innerHTML=`<details><summary>
                 <span class="portrait letter-avatar" aria-hidden="true">${esc(u.hiragana[0])}</span>
-                <div class="grow">${esc(displayName(u))}<small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small></div></summary>
+                <div class="grow">${esc(displayName(u))}<small class="unit-id">${/^\d+$/.test(u.id)?'ID '+u.id:''}${u.date?' · '+esc(u.date):''}</small><small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small></div></summary>
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
                 <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
                 ${u.group_jp?.length?`<p class="groups"><b>${t('Groups','グループ')}</b> · ${esc(u.group_jp.join(' · '))}</p>`:''}
@@ -990,6 +1016,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 cards.append(card);
             }
         }
+        $('#unitSort').onchange=e=>{state.unitSort=e.target.value;save()};
         for(const el of all('#unitQuery,#trait,#scope,#element,#race,#group,#tier,#unitSort,#onlyEX,#onlyCharge,#onlyCombo')) el.oninput=()=>{limit=16;render()};
         go('next',()=>{limit+=16;render()});
         report();render();
@@ -1036,7 +1063,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             if(last)$('#lastCheck').textContent=new Date(last).toLocaleString();
             $('#syncResult').textContent=busy?t('Checking dictionaries…','更新を確認中…'):
                 report?report.map(({key,error,changed})=>{
-                    const name={words:t('Words','単語'),characters:t('Characters','キャラ'),catalog:t('Unit details','図鑑')}[key];
+                    const name={feed:'Kotodaman DB',words:t('Words','単語'),characters:t('Characters','キャラ'),catalog:t('Unit details','図鑑')}[key];
                     return name+' · '+(error?t('Using local copy','保存済みデータを使用')+' ('+error+')':
                         changed?t('Saved','保存済み'):t('Up to date','最新'));
                 }).join('  /  '):'';

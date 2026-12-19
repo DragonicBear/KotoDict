@@ -6,12 +6,20 @@ const filters=document.getElementById('filtersSection');
 const lengths=Array.from(document.querySelectorAll('input[name="chars"]'));
 const useDeck=document.getElementById('useDeck');
 const deckHint=document.getElementById('deckHint');
-let deckUnits=[],searchTimer;
+const letterEx=document.getElementById('letterEx');
+let deckUnits=[],searchTimer,deckHelp='',exHelp='';
 
 function updateWordDeck(roster,t){
     deckUnits=roster.map(unit=>({chars:BattleEngine.plays(unit,'',{}).map(play=>play.c)}));
-    document.getElementById('deckLabel').textContent=t('Use current deck','現在のデッキを使う')+' · '+deckUnits.length+'/12';
-    deckHint.textContent=deckUnits.length
+    const label=document.getElementById('deckLabel');
+    label.textContent=t('Use current deck','現在のデッキを使う');
+    const size=document.createElement('span');
+    size.className='deck-size';
+    size.textContent=' · '+deckUnits.length+'/12';
+    label.append(size);
+    document.getElementById('letterExLabel').textContent=t('Change Letter EX','文字変換EX');
+    exHelp=t('EX can supply one extra letter.','EXで1文字だけ自由に補えます。');
+    deckHelp=deckUnits.length
         ?t('Each unit fills one dash. Without dashes, the deck must cover the whole word.',
            '「-」1つにつき1体を使います。「-」がない場合はすべての文字をデッキで作ります。')
         :t('Add units or load a preset in Deck.','デッキでキャラを追加するか、保存したデッキを読み込んでください。');
@@ -21,7 +29,7 @@ function updateWordDeck(roster,t){
 function persistAppState(){
     try{
         localStorage.setItem(searchKey,JSON.stringify({
-            useDeck:useDeck.checked,pattern:patternInput.value,sort:sortInput.value,lengths:lengths.filter(x=>x.checked).map(x=>x.value),
+            useDeck:useDeck.checked,letterEx:letterEx.checked,pattern:patternInput.value,sort:sortInput.value,lengths:lengths.filter(x=>x.checked).map(x=>x.value),
             themes:[...selectedThemes],themeQuery:themeSearchInput.value,open:filters.open
         }));
     }catch{
@@ -43,6 +51,7 @@ function init(){
         const saved=JSON.parse(localStorage.getItem(searchKey)??localStorage.getItem('kotodict-app-state-v1'));
         if(saved){
             useDeck.checked=saved.useDeck===true;
+            letterEx.checked=saved.letterEx===true;
             if(typeof saved.pattern==='string')patternInput.value=saved.pattern;
             if([...sortInput.options].some(x=>x.value===saved.sort))sortInput.value=saved.sort;
             lengths.forEach(x=>x.checked=!!saved.lengths?.includes(x.value));
@@ -70,7 +79,7 @@ function init(){
     });
     filters.ontoggle=persistAppState;
     lengths.forEach(x=>x.onchange=()=>scheduleSearch());
-    useDeck.onchange=()=>scheduleSearch();
+    letterEx.onchange=useDeck.onchange=()=>scheduleSearch();
     sortInput.onchange=()=>scheduleSearch();
     patternInput.oninput=()=>scheduleSearch(150);
     patternInput.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)patternInput.blur()};
@@ -97,7 +106,13 @@ function searchWords(){
     const sizes=lengths.filter(x=>x.checked).map(x=>Number(x.value));
     const themes=[...selectedThemes];
     list.replaceChildren();
+    letterEx.disabled=!useDeck.checked||!deckUnits.length;
+    const extra=!letterEx.disabled&&letterEx.checked?1:0;
     deckHint.hidden=!useDeck.checked;
+    const size=document.createElement('span');
+    size.className='deck-size';
+    size.textContent=deckUnits.length+'/12 · ';
+    deckHint.replaceChildren(size,deckHelp+(extra?' '+exHelp:''));
     if(useDeck.checked&&!deckUnits.length){
         count.textContent='';
         return;
@@ -122,7 +137,7 @@ function searchWords(){
         }else if(exact?word!==query:!word.includes(query))continue;
         if(themes.length&&!wordMatchesThemes(word,themes))continue;
         if(countMatches){
-            const needed=word.length-fixed.size;
+            const needed=word.length-fixed.size-extra;
             if(needed>deckUnits.length||countMatches(word,fixed,needed)!==needed)continue;
         }
         const rank=sort.startsWith('combo')?w.combo:word.length;

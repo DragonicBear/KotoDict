@@ -33,15 +33,17 @@ with sync_playwright() as p:
         native.github={postMessage:async url=>{
             calls.push(url);
             if(url.includes('api.github.com'))throw Error('HTTP 403');
+            if(url.includes('kotodaman-db.com'))return await getData('feed');
             const key=url.split('/').pop().split('.')[0];
             if(key==='catalog'&&window.fail)throw Error('HTTP 503');
             return await getData(key);
         }};
-        for(const key of ['words','characters','catalog']){
+        for(const key of ['words','characters','catalog','feed']){
             native[key]={postMessage:async data=>{if(data)window[key+'Saved']=data.slice(0,40);return data?'saved':''}};
         }
     """)
     files={key:Path(key+'.js').read_text().split('=',2)[2][:-1] for key in ['characters','words','catalog']}
+    files['feed']=files['catalog']
     files['characters']+=' '
     page.expose_function('getData',lambda key:files[key])
     page.goto('https://app.test/index.html')
@@ -73,7 +75,7 @@ with sync_playwright() as p:
     page.evaluate('window.fail=false')
     page.click('#checkSync')
     page.wait_for_function("!document.querySelector('#checkSync').disabled")
-    assert page.inner_text('#syncResult').count('Up to date')==3,page.inner_text('#syncResult')
+    assert page.inner_text('#syncResult').count('Up to date')==4,page.inner_text('#syncResult')
     assert page.inner_text('#lastCheck')!='Not checked yet'
     page.click('[data-page=units]')
     page.wait_for_selector('img.portrait')

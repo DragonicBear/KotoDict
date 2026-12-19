@@ -77,6 +77,7 @@ typedef struct { double x,y,w,h; } Rect;
     }
     id file = [[message name] isEqualToString:@"words"] ? @"Library/KotoWords.json" : @"Library/KotoCharacters.json";
     if ([[message name] isEqualToString:@"catalog"]) file=@"Library/KotoCatalog.json";
+    if ([[message name] isEqualToString:@"feed"]) file=@"Library/KotoFeed.json";
     id path = [NSHomeDirectory() stringByAppendingPathComponent:file];
     NSString *text = [message body];
     if ([text isEqualToString:@""]) {
@@ -105,6 +106,7 @@ typedef struct { double x,y,w,h; } Rect;
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"readCell"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"feedback"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"catalog"];
+    [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"feed"];
     [scripts addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"pasteImage"];
     WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
     [[web scrollView] setBouncesZoom:0];

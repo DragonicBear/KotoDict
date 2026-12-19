@@ -50,7 +50,9 @@ static void respond(Response reply,id value,id problem){
 }
 static _Bool allowedSource(NSString *url,_Bool portrait){
     if(portrait)return [url hasPrefix:@"https://www.kotodaman-db.com/wp-content/uploads/"];
-    return [url hasPrefix:@"https://api.github.com/repos/DragonicBear/KotoDict/git/trees/"] ||
+    return [url isEqualToString:@"https://www.kotodaman-db.com/wp-content/themes/cocoon-child-master/lib/character-search/all_characters_search.json"] ||
+           [url hasPrefix:@"https://api.github.com/repos/DragonicBear/KotoDict/git/ref/heads/"] ||
+           [url hasPrefix:@"https://api.github.com/repos/DragonicBear/KotoDict/git/trees/"] ||
            [url hasPrefix:@"https://raw.githubusercontent.com/DragonicBear/KotoDict/"];
 }
 static NSString *portraitPath(NSString *dir, NSString *url){

@@ -11,7 +11,7 @@ const KotoSync = (() => {
                 && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
                 && strings(r.group_jp||[])
                 && ['shiftTags','shiftNames'].every(k=>r[k]===undefined||strings(r[k]))
-                && ['fullName','rar_d'].every(k=>r[k]===undefined||string(r[k]))
+                && ['date','fullName','rar_d'].every(k=>r[k]===undefined||string(r[k]))
                 && (r.collab===undefined||typeof r.collab==='boolean')
                 && (r.leader===undefined||string(r.leader))
                 && (r.charge===undefined||strings(r.charge))
@@ -42,7 +42,7 @@ const KotoSync = (() => {
                         const current=bundled.get(unit.id);
                         if(!current)continue;
                         if(unit.charge===undefined&&current.leader)unit.leader=current.leader;
-                        for(const field of ["thumb_url",'fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
+                        for(const field of ["date","thumb_url",'fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
                             if(unit[field]===undefined)unit[field]=current[field];
                         }
                         bundled.delete(unit.id);
@@ -53,7 +53,61 @@ const KotoSync = (() => {
                 versions[key] = saved.slice(0, 40);
             }
         } catch (_) { /* Keep the bundled copy. */ }
-        return rows;
+        return key==='catalog'?applyFeed(rows):rows;
+    }
+
+    // Keep the live search feed separate from the enriched GitHub catalog.
+    const feedURL='https://www.kotodaman-db.com/wp-content/themes/cocoon-child-master/lib/character-search/all_characters_search.json';
+    let savedFeed='',catalogSize=0;
+    function readFeed(text){
+        const rows=JSON.parse(text);
+        if(!Array.isArray(rows)||rows.length<catalogSize)throw Error('Incomplete Kotodaman DB feed');
+        const seen=new Set();
+        const decoder=document.createElement('textarea');
+        return rows.map(row=>{
+            const id=String(row.id);
+            if(!/^[1-9]\d*$/.test(id)||seen.has(id)||!string(row.name)||!row.name||
+                !Array.isArray(row.chars)||!row.chars.length||
+                !row.chars.every(c=>string(c.val)&&/^[ぁ-ゖー]$/.test(c.val))||
+                !strings(row.gimmick_en)||!strings(row.gimmick_jp)||
+                !/^\d{4}-\d{2}-\d{2}$/.test(row.date))throw Error('Invalid Kotodaman DB unit');
+            seen.add(id);
+            decoder.innerHTML=row.name;
+            const fullName=decoder.value;
+            if(!string(fullName))throw Error('Invalid unit name');
+            const unit={id,fullName,name:fullName.split('・').slice(1).join('・').trim()||fullName,
+                date:row.date,chars:row.chars,hiragana:[...new Set(row.chars.map(c=>c.val))].join(''),
+                gimmick_en:row.gimmick_en,gimmick_jp:row.gimmick_jp};
+            for(const field of ['rar_d','name_ruby','thumb_url'])if(string(row[field]))unit[field]=row[field];
+            if(strings(row.group_jp))unit.group_jp=row.group_jp;
+            return unit;
+        });
+    }
+    async function applyFeed(rows){
+        const index=new Map(rows.filter(u=>!['5920','5921'].includes(u.id)).map(u=>[u.id,u]));
+        catalogSize=index.size;
+        try{
+            const cached=await bridge('feed').postMessage('');
+            if(cached){
+                const {version,units}=JSON.parse(cached);
+                parse('catalog',JSON.stringify(units));
+                for(const u of units){
+                    const prior=index.get(u.id);
+                    if(!prior||version===versions.catalog)index.set(u.id,{...prior,...u});
+                }
+                savedFeed=cached;
+            }
+        }catch{/* The bundled and GitHub catalogs still work offline. */}
+        return [...index.values()];
+    }
+    async function checkFeed(units){
+        if(units.error)throw units.error;
+        const data=JSON.stringify({version:versions.catalog,units});
+        if(savedFeed===data)return false;
+        await bridge('feed').postMessage(data);
+        savedFeed=data;
+        notice.hidden=false;
+        return true;
     }
 
     async function get(url) {
@@ -70,8 +124,11 @@ const KotoSync = (() => {
     }
     async function tree(branch){
         try{
-            const result=JSON.parse(await get('https://api.github.com/repos/'+repo+'/git/trees/'+branch));
-            if(Array.isArray(result.tree))return result;
+            const api='https://api.github.com/repos/'+repo+'/git/';
+            const revision=JSON.parse(await get(api+'ref/heads/'+branch)).object.sha;
+            if(!/^[a-f0-9]{40}$/.test(revision))throw Error('Invalid revision');
+            const result=JSON.parse(await get(api+'trees/'+revision));
+            if(Array.isArray(result.tree))return {tree:result.tree,sha:revision};
         }catch{/* The GitHub API can be rate limited independently of raw downloads. */}
         return {tree:[]};
     }
@@ -86,7 +143,7 @@ const KotoSync = (() => {
         let text;
         if(file&&/^[a-f0-9]{40}$/.test(revision)){
             try{text=await get(raw(revision)+'?v='+file.sha)}
-            catch{/* A tree identifier may not resolve as a commit on the raw host. */}
+            catch{/* Try the branch URL and verify it against the same revision. */}
         }
         if(text===undefined)text=await get(fallback);
         const bytes=new TextEncoder().encode(text);
@@ -124,6 +181,7 @@ const KotoSync = (() => {
         notify();
         try{
             const main=tree('main'),catalog=tree('ios-catalog');
+            const feed=get(feedURL).then(readFeed).catch(error=>({error}));
             report=await Promise.all(['words','characters','catalog'].map(async key=>{
                 const details=key==='catalog';
                 try{
@@ -133,6 +191,8 @@ const KotoSync = (() => {
                     return {key,error:navigator.onLine?(e.message||String(e)):'Offline'};
                 }
             }));
+            try{report.push({key:'feed',changed:await checkFeed(await feed)})}
+            catch(e){report.push({key:'feed',error:navigator.onLine?(e.message||String(e)):'Offline'})}
             if(!report.some(r=>r.error)){
                 try{localStorage.setItem('kd-sync',JSON.stringify(Date.now()))}catch{}
                 return true;

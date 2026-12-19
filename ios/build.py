@@ -39,7 +39,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.19.0',CFBundleVersion='24',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.20.0',CFBundleVersion='25',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',
@@ -77,7 +77,7 @@ def section(start,end):
     return html[first:html.index(end,first)]
 
 search_markup=(section('<div class="text-filter-container">','<div class="results">')
-               + '<div id="wordDeck"><label><input type="checkbox" id="useDeck" aria-describedby="deckHint"><span id="deckLabel"></span></label><small id="deckHint" hidden></small></div>'
+               + '<div id="wordDeck"><label><input type="checkbox" id="useDeck" aria-describedby="deckHint"><span id="deckLabel"></span></label><label><input type="checkbox" id="letterEx" disabled><span id="letterExLabel"></span></label><small id="deckHint" hidden></small></div>'
                +section('<details id="filtersSection"','<div class="text-filter-container">')
                +section('<div class="results">','let pi,ri,ss,ts,')
                +section('let themeToggleBtn,','let friendInput;')

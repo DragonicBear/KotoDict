@@ -129,17 +129,18 @@ def fetch(uid):
         print(uid,str(error)[:100])
         return uid,None
 
-def inspect_quests():
-    page=read(SITE+'?post_type=character')
-    for marker in ['適正クエスト','yopparudoru','shiren-21','neiro-jujutsu']:
-        pos=page.find(marker)
-        if pos>=0:
-            print("::notice::"+' '.join(page[pos-80:pos+460].split()))
-    print('::notice::Search scripts '+str([src.split('?')[0].split('/')[-1] for src in re.findall(r'<script[^>]*src="([^"]+)"',page) if 'search' in src or 'quest' in src]))
+def quest_labels(page):
+    return {key:plain(label) for key,label in re.findall(
+        r'<input[^>]*name="tx_quest\[\]"[^>]*value="([^"]+)"[^>]*>\s*<span class="term-name">(.*?)</span>',
+        page,re.S)}
 
 def main():
-    try: inspect_quests()
-    except Exception as error: print('::warning::'+str(error))
+    labels={}
+    try:
+        labels=quest_labels(read(SITE+'?post_type=character'))
+        if not labels: raise ValueError('Quest labels unavailable')
+    except (ValueError,OSError) as error:
+        print(f'::warning::Keeping cached quest labels: {error}')
     for attempt in range(3):
         try:
             data=json.loads(read(URL))
@@ -151,17 +152,26 @@ def main():
     print(f"::notice::Kotodaman DB supplied {len(data)} records")
     previous=Path('/tmp/previous.json')
     cache={u['id']:u for u in json.loads(previous.read_text())} if previous.exists() else {}
+    for unit in cache.values():
+        for key,name in unit.get('questLabels',{}).items():
+            labels.setdefault(key,name)
     if len(data)<len(cache): raise ValueError('Feed shrank')
     units={}
     for item,basic in zip(data,clean_units(data)):
         uid=str(int(item['id']))
         for key in ('rar_t','events','acq','pre_name','ano_name'):
             cache.get(uid,{}).pop(key,None)
-        units[uid]={**cache.get(uid,{}),'collab':collaboration(item),**basic,'id':uid,
+        quests=item.get('quests',cache.get(uid,{}).get('quests',[]))
+        if not isinstance(quests,list) or not all(isinstance(q,str) for q in quests):
+            raise ValueError('Unexpected quest data')
+        keys={key for q in quests for key in (q,q.rsplit('-',1)[0])}
+        units[uid]={**cache.get(uid,{}),'quests':quests,
+            'questLabels':{key:labels[key] for key in sorted(keys) if key in labels},
+            'collab':collaboration(item),**basic,'id':uid,
             'fullName':unescape(item['name']),'shiftTags':[x for k in ('trait1_jp','trait2_jp','blessing_jp') for x in item.get(k,[]) if 'シフト' in x],
             'passiveCombo':sum(combo(item.get(key) or []) or 0 for key in ('trait1_jp','trait2_jp')),
             'blessingCombo':combo(item.get('blessing_jp') or []),**{k:item.get(k) for k in
-            ['quests','date','rar_d','thumb_url','name_ruby','group_jp','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
+            ['date','rar_d','thumb_url','name_ruby','group_jp','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
     missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u or 'charge' not in u or (u['shiftTags'] and 'shiftNames' not in u)]
     missing.sort(key=lambda uid: {'grand':0,'dream':0,'miracle':1,'legend':2,'special':3}.get(units[uid]['rar_d'],4))
     # Keep new names and playable letters available even during a detail-page outage.

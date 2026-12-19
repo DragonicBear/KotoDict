@@ -1,11 +1,17 @@
 import unittest
-from ios.catalog import details, collaboration, shift_names
+from ios.catalog import details, collaboration, shift_names, quest_labels
 
 CARD = '''<dt>属性</dt><dd><img alt="火"></dd><dt>種族</dt><dd>神</dd>
 <div class="skill-card card-sugo"><span class="skill-proper-name">技</span>'''
 
 
 class CatalogTests(unittest.TestCase):
+    def test_quest_labels(self):
+        page = ('<input name="tx_quest[]" value="shiren-21" ><span class="term-name">熾練21階</span>'
+                '<input name="tx_quest[]" value="shiren-21-sub"><span class="term-name">熾練21階サブ</span>'
+                '<input name="other[]" value="skip"><span class="term-name">Other</span>')
+        self.assertEqual(quest_labels(page), {'shiren-21':'熾練21階','shiren-21-sub':'熾練21階サブ'})
+
     def test_shift_and_event_metadata(self):
         self.assertEqual(shift_names('<div>モードシフト先：<a>夜・アイ</a></div>'), ['夜・アイ'])
         self.assertTrue(collaboration({'events':['jujutsu-kaisen']}))

@@ -129,7 +129,17 @@ def fetch(uid):
         print(uid,str(error)[:100])
         return uid,None
 
+def inspect_quests():
+    page=read(SITE+'?post_type=character')
+    for marker in ['適正クエスト','yopparudoru','shiren-21','neiro-jujutsu']:
+        pos=page.find(marker)
+        if pos>=0:
+            print("::notice::"+' '.join(page[pos-80:pos+460].split()))
+    print('::notice::Search scripts '+str([src.split('?')[0].split('/')[-1] for src in re.findall(r'<script[^>]*src="([^"]+)"',page) if 'search' in src or 'quest' in src]))
+
 def main():
+    try: inspect_quests()
+    except Exception as error: print('::warning::'+str(error))
     for attempt in range(3):
         try:
             data=json.loads(read(URL))

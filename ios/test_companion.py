@@ -8,6 +8,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path='/usr/bin/chromium')
     a=browser.new_page(offline=True,viewport={'width':390,'height':844})
     a.set_default_timeout(10000)
+    a.set_default_navigation_timeout(60000)
     errors=[]
     a.on('pageerror',lambda e:errors.append(e))
     a.route('**/*',lambda r:r.fulfill(path=Path(r.request.url.split('test/')[1])) if r.request.url.startswith('https://app.test/') else r.abort())
@@ -177,6 +178,29 @@ with sync_playwright() as p:
     assert a.inner_text('[data-tile="0"]')=='Shi'
     a.click('[data-stage="0"]')
     tab('units')
+    a.click('#questSummary')
+    a.fill('#questSearch','neiro')
+    a.click('[data-quest="neiro"]')
+    assert 'ネイロ' in a.inner_text('#questSummary')
+    a.select_option('#questRole','leader')
+    assert a.locator('.unit-card').count()==1
+    assert 'Leader' in a.inner_text('#catalog')
+    a.select_option('#scope','owned')
+    assert not a.locator('.unit-card').count()
+    a.select_option('#scope','all')
+    a.select_option('#questRole','jujutsu')
+    assert 'Jujutsu Kaisen deck' in a.inner_text('#catalog')
+    a.fill('#questSearch','しれん')
+    assert a.locator('#questChoices button').count()==5
+    a.fill('#questSearch','熾練21')
+    assert a.locator('#questChoices button').count()==1
+    a.select_option('#questRole','sub')
+    assert '熾練21階 · Sub' in a.inner_text('#catalog')
+    a.fill('#questSearch','no such quest')
+    assert not a.locator('.unit-card').count()
+    a.fill('#questSearch','ねいろ')
+    assert a.locator('#questChoices button').count()==1
+    a.click('#clearQuest')
     assert a.input_value('#unitSort')=='newest'
     def dates():
         return a.evaluate('''()=>[...document.querySelectorAll('.unit-card')].map(card=>

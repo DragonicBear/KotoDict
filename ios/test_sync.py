@@ -5,10 +5,10 @@ from playwright.sync_api import sync_playwright
 
 files = {k: Path(k+'.js').read_text().split('=',2)[2][:-1]+' ' for k in ['characters','words','catalog']}
 live=json.loads(files['catalog'])
-live.append(dict(live[-1],id='99999',name='テスト',date='2026-12-19'))
+live.append(dict(live[-1],id='99999',name='テスト',quests=['neiro-sub'],date='2026-12-19'))
 legacy=json.loads(files['catalog'])
 for unit in legacy:
-    for field in ['fullName','rar_d','shiftNames','shiftTags','collab','ex','leader','charge','traits','passiveCombo','blessingCombo']:
+    for field in ['questLabels','quests','fullName','rar_d','shiftNames','shiftTags','collab','ex','leader','charge','traits','passiveCombo','blessingCombo']:
         unit.pop(field,None)
 saved = {'catalog':'0'*40+'\n'+json.dumps(legacy,ensure_ascii=False)}
 errors = []
@@ -46,6 +46,7 @@ with sync_playwright() as p:
     page.goto('https://app.test/index.html')
     page.wait_for_selector('#mainContent')
     assert not requests
+    assert page.evaluate("KotoCatalog.some(u=>u.quests?.includes('neiro-sub')&&u.questLabels.neiro)")
     assert page.evaluate("KotoCatalog.some(u=>u.ex?.length)")
     assert page.evaluate("KotoCatalog.some(u=>u.charge?.length&&u.leader&&u.traits?.length&&u.blessingCombo)")
     assert page.evaluate("KotoCatalog.some(u=>u.passiveCombo)")
@@ -69,7 +70,7 @@ with sync_playwright() as p:
     context.set_offline(True)
     page.reload()
     page.wait_for_selector('#mainContent')
-    assert page.evaluate("KotoCatalog.some(u=>u.id==='99999'&&u.name==='テスト')")
+    assert page.evaluate("KotoCatalog.some(u=>u.id==='99999'&&u.name==='テスト'&&u.quests.includes('neiro-sub'))")
     before = saved.copy()
     live.clear()
     files['characters']='[{}]'

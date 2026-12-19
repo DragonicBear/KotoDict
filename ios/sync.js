@@ -9,7 +9,8 @@ const KotoSync = (() => {
         const valid = key === 'catalog'
             ? r => r && string(r.id) && string(r.name) && string(r.hiragana) && strings(r.gimmick_en)
                 && strings(r.gimmick_jp) && strings(r.conditions || []) && strings(r.effects || [])
-                && strings(r.group_jp||[])
+                && strings(r.group_jp||[]) && strings(r.quests||[])
+                && (!r.questLabels||Object.values(r.questLabels).every(string))
                 && ['shiftTags','shiftNames'].every(k=>r[k]===undefined||strings(r[k]))
                 && ['date','fullName','rar_d'].every(k=>r[k]===undefined||string(r[k]))
                 && (r.collab===undefined||typeof r.collab==='boolean')
@@ -42,7 +43,7 @@ const KotoSync = (() => {
                         const current=bundled.get(unit.id);
                         if(!current)continue;
                         if(unit.charge===undefined&&current.leader)unit.leader=current.leader;
-                        for(const field of ["date","thumb_url",'fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
+                        for(const field of ["quests","questLabels","date","thumb_url",'fullName','rar_d','collab','shiftTags','shiftNames','ex','group_jp','charge','traits','passiveCombo','blessingCombo']){
                             if(unit[field]===undefined)unit[field]=current[field];
                         }
                         bundled.delete(unit.id);
@@ -79,6 +80,10 @@ const KotoSync = (() => {
                 date:row.date,chars:row.chars,hiragana:[...new Set(row.chars.map(c=>c.val))].join(''),
                 gimmick_en:row.gimmick_en,gimmick_jp:row.gimmick_jp};
             for(const field of ['rar_d','name_ruby','thumb_url'])if(string(row[field]))unit[field]=row[field];
+            if(row.quests!==undefined){
+                if(!strings(row.quests))throw Error('Invalid quest recommendations');
+                unit.quests=row.quests;
+            }
             if(strings(row.group_jp))unit.group_jp=row.group_jp;
             return unit;
         });

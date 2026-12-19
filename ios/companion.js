@@ -867,12 +867,24 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     }
 
     function library(){
+        const index=questIndex(units,kana,t);
+        const questTitle=t('Quest recommendations','適正クエスト');
         const title=t('Encyclopedia','キャラ図鑑');
         const choices='all';
         const groups=[...new Set(units.flatMap(u=>u.group_jp||[]))].sort((a,b)=>a.localeCompare(b,'ja'));
         const groupKey=s=>s.normalize('NFKC').replace(/彩々の人/g,'彩々のひと');
         content.innerHTML=`<section class="panel">
         <div class="row spread"><h2>${title}</h2><small>${families.length} ${t('units','体')}</small></div>
+        <details id="questFilter">
+          <summary id="questSummary"></summary>
+          <div class="row">
+            <input class="grow" type="search" id="questSearch" aria-label="${questTitle}" placeholder="${t('Search quests · 適正クエスト','クエスト名で検索')}">
+            <button id="clearQuest">${t('Clear','解除')}</button>
+          </div>
+          <div id="questChoices"></div>
+          <select id="questRole" aria-label="${t('Recommended role','適正の種類')}"></select>
+          <small>Kotodaman DB · ${index.choices.length} ${t('quests','クエスト')}</small>
+        </details>
         <input type="search" id="unitQuery" aria-label="Unit search" placeholder="${t('Name, ID, kana, group or skill','名前・ID・読み・グループ・すごわざ')}">
         <div class="row"><select id="scope" class="grow" aria-label="Collection">${options({all:t('All units','すべて'),owned:t('Owned','所持'),squad:t('Battle deck','デッキ')},choices)}</select>
         <select id="trait" class="grow" aria-label="Ability">${options({'':t('Any ability','全特性'),...types})}</select></div>
@@ -896,7 +908,46 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             $('#viewDeck').textContent=t('View deck','デッキを見る')+' · '+state.squad.length+'/12 →';
         }
         go('viewDeck',()=>{similar=null;page('deck')});
-        let limit=16;
+        const picker=$('#questSearch'),results=$('#questChoices'),role=$('#questRole');
+        let limit=16,activeQuests=null;
+        function filterQuests(selected){
+            const query=picker.value.trim();
+            const hits=selected?[selected]:index.search(query);
+            activeQuests=query||selected?new Set(hits.map(q=>q.id)):null;
+            $('#clearQuest').hidden=!activeQuests;
+            $('#questSummary').textContent=activeQuests?questTitle+' · '+(selected?.name||query):questTitle;
+            results.replaceChildren();
+            results.hidden=!!selected;
+            if(!hits.length)results.textContent=t('No matching quests','該当するクエストはありません');
+            for(const quest of hits){
+                const button=document.createElement('button');
+                button.type='button';
+                button.dataset.quest=quest.id;
+                button.textContent=quest.name;
+                button.onclick=()=>{picker.value=quest.name;filterQuests(quest)};
+                results.append(button);
+            }
+            role.replaceChildren(new Option(t('All roles','すべての適正'),''));
+            const roles=new Map(hits.flatMap(q=>[...q.roles]));
+            for(const [key,name] of roles)role.add(new Option(name,key));
+            role.hidden=!activeQuests||!roles.size;
+            limit=16;
+            render();
+        }
+        picker.oninput=()=>filterQuests();
+        picker.onkeydown=e=>{
+            if(e.key==='Enter'&&!e.isComposing){
+                if(results.childElementCount===1)results.firstChild.click();
+                picker.blur();
+            }
+        };
+        role.onchange=()=>{limit=16;render()};
+        go('clearQuest',()=>{picker.value='';filterQuests();$('#questFilter').open=false});
+        function recommendations(u){
+            const list=activeQuests?forms.get(u.id).flatMap(form=>index.entries.get(form.id)):
+                index.entries.get(u.id);
+            return list.filter(item=>!activeQuests||activeQuests.has(item.id)&&(!role.value||item.role===role.value));
+        }
         function render(){
             const q=$('#unitQuery').value.trim(),reading=kana(q);
             const scope=$('#scope').value,trait=$('#trait').value;
@@ -906,6 +957,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             $('#tier').dataset.tier=tier;
             $('#element').dataset.element=el;
             const matches=visibleUnits().filter(u=>{
+                if(activeQuests&&!recommendations(u).length)return false;
                 if(tier==='collab'?!u.collab:tier&&(tier!==u.rar_d||tier==='none'&&u.collab))return false;
                 if(group&&!u.group_jp?.includes(group))return false;
                 if($('#onlyEX').checked&&!u.ex?.length)return false;
@@ -951,9 +1003,14 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 card.dataset.id=u.id;
                 const owned=state.owned.includes(u.id),member=state.squad.includes(u.id);
                 const tooMany=!member&&state.squad.length>=12;
+                const badges=recommendations(u).map(item=>{
+                    const form=item.unit.id===u.id?'':t('Switch to ','切替先 ')+displayName(item.unit)+' · ';
+                    return '<small class="questBadge">'+esc(form+item.name+(item.title?' · '+item.title:''))+'</small>';
+                }).join('');
                 card.innerHTML=`<details><summary>
                 <span class="portrait letter-avatar" aria-hidden="true">${esc(u.hiragana[0])}</span>
-                <div class="grow">${esc(displayName(u))}<small class="unit-id">${/^\d+$/.test(u.id)?'ID '+u.id:''}${u.date?' · '+esc(u.date):''}</small><small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small></div></summary>
+                <div class="grow">${esc(displayName(u))}<small class="unit-id">${/^\d+$/.test(u.id)?'ID '+u.id:''}${u.date?' · '+esc(u.date):''}</small><small class="tier-label">${tierLabel(u)}</small><small>${elementLabel(u)} <span class="unit-meta">${esc(u.race)}　${esc(u.hiragana)}</span></small>${activeQuests?badges:''}</div></summary>
+                ${!activeQuests&&badges?'<h3>'+questTitle+'</h3>'+badges:''}
                 <p>★${esc(u.rar||'—')} · HP ${esc(u.hp99||'—')} · ATK ${esc(u.atk99||'—')} (Lv.99)</p>
                 <p class="tags">${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
                 ${u.group_jp?.length?`<p class="groups"><b>${t('Groups','グループ')}</b> · ${esc(u.group_jp.join(' · '))}</p>`:''}
@@ -1019,7 +1076,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         $('#unitSort').onchange=e=>{state.unitSort=e.target.value;save()};
         for(const el of all('#unitQuery,#trait,#scope,#element,#race,#group,#tier,#unitSort,#onlyEX,#onlyCharge,#onlyCombo')) el.oninput=()=>{limit=16;render()};
         go('next',()=>{limit+=16;render()});
-        report();render();
+        report();filterQuests();
     }
 
     const media=matchMedia('(prefers-color-scheme: dark)');

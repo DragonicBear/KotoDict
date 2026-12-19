@@ -252,3 +252,12 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
     #deckLabel .deck-size { display:none }
 }
 @media(min-width:431px) { #deckHint .deck-size { display:none } }
+
+#questFilter { margin:10px 0; padding:0 12px; background:var(--field); border:1px solid var(--edge); border-radius:15px }
+#questFilter summary { padding:12px 0; font-weight:650; color:var(--blue); overflow-wrap:anywhere; cursor:pointer }
+#questFilter .row { margin-top:0 }
+#questChoices { display:grid; gap:5px; max-height:185px; overflow:auto; overscroll-behavior:contain }
+#questChoices button { text-align:left; overflow-wrap:anywhere }
+#questFilter select { margin-top:7px }
+#questFilter small { padding:7px 0 }
+#companion .questBadge { color:var(--blue); font-weight:600; margin-top:5px; overflow-wrap:anywhere }

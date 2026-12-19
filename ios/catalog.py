@@ -138,7 +138,7 @@ def main():
             print(f"::warning::Kotodaman DB feed attempt {attempt+1} failed: {type(error).__name__} {str(error)[:100]}")
             if attempt==2: raise
             time.sleep(5*(attempt+1))
-    print(f"::notice::Kotodaman DB supplied {len(data)} records, fields: {', '.join(data[0])}")
+    print(f"::notice::Kotodaman DB supplied {len(data)} records")
     previous=Path('/tmp/previous.json')
     cache={u['id']:u for u in json.loads(previous.read_text())} if previous.exists() else {}
     if len(data)<len(cache): raise ValueError('Feed shrank')
@@ -151,7 +151,7 @@ def main():
             'fullName':unescape(item['name']),'shiftTags':[x for k in ('trait1_jp','trait2_jp','blessing_jp') for x in item.get(k,[]) if 'シフト' in x],
             'passiveCombo':sum(combo(item.get(key) or []) or 0 for key in ('trait1_jp','trait2_jp')),
             'blessingCombo':combo(item.get('blessing_jp') or []),**{k:item.get(k) for k in
-            ['rar_d','thumb_url','name_ruby','group_jp','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
+            ['date','rar_d','thumb_url','name_ruby','group_jp','rar','hp99','atk99','gimmick_en','gimmick_jp','ls_hp','ls_atk','chars']}}
     missing=[k for k,u in units.items() if 'conditions' not in u or 'effects' not in u or 'ex' not in u or 'charge' not in u or (u['shiftTags'] and 'shiftNames' not in u)]
     missing.sort(key=lambda uid: {'grand':0,'dream':0,'miracle':1,'legend':2,'special':3}.get(units[uid]['rar_d'],4))
     # Keep new names and playable letters available even during a detail-page outage.

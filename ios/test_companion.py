@@ -287,6 +287,32 @@ with sync_playwright() as p:
     a.uncheck('#useDeck')
     a.wait_for_selector('.result-item',state='detached')
     tab('deck')
+    def deck_state():
+        return a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1'))")
+    before=deck_state()
+    a.click('[data-swap-slot="4"]')
+    a.fill('#replaceQuery','#1820')
+    assert not a.locator('.replacement').count()
+    a.click('#cancelReplace')
+    assert deck_state()==before
+    a.fill('#presetTitle','Draft name')
+    a.click('[data-swap-slot="0"]')
+    a.select_option('#replaceScope','owned')
+    assert a.locator('.replacement').count()==1
+    replacement=before['owned'][0]
+    assert a.get_attribute('.replacement','data-id')==replacement
+    a.click('.replacement')
+    swapped=deck_state()
+    assert swapped['squad']==[replacement]+before['squad'][1:]
+    assert swapped['decks']==before['decks'] and swapped['hand']==before['hand']
+    assert 'ダシュリ' in a.inner_text('#deckSkills')
+    assert 'Unsaved changes' in a.inner_text('#deckNotice')
+    assert a.input_value('#presetTitle')=='Draft name'
+    a.click('[data-swap-slot="0"]')
+    a.fill('#replaceQuery','#1820')
+    a.click('.replacement[data-id="1820"]')
+    assert deck_state()['squad']==before['squad']
+    assert 'Unsaved changes' not in a.inner_text('#deckNotice')
     assert 'Leader skill · アズール' in a.inner_text('#deckSkills')
     assert 'Change' in a.locator('.counters').first.inner_text()
     assert 'Search × 2' in a.inner_text('#deckEX')

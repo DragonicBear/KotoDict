@@ -73,8 +73,8 @@
 #companion .guard-count { background:var(--field); font-weight:600; padding:5px 9px; border-radius:10px; font-size:12px }
 #companion .deck-piece { display:flex; flex-direction:column; gap:3px }
 #companion .deck-piece small { color:var(--blue); font-size:11px; font-weight:700 }
-#companion .deck-piece:first-child small { color:#93500a }
-:root[data-theme=dark] #companion .deck-piece:first-child small { color:#ffe28d }
+#companion .deckSlot:first-child .deck-piece small { color:#93500a }
+:root[data-theme=dark] #companion .deckSlot:first-child .deck-piece small { color:#ffe28d }
 #companion .deck-piece[aria-pressed=true] small { color:inherit!important }
 #companion .deck-piece span { font-size:12px; font-weight:500 }
 #companion .ex-type { border-top:1px solid var(--line); padding:6px 0 }
@@ -261,3 +261,16 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #questFilter select { margin-top:7px }
 #questFilter small { padding:7px 0 }
 #companion .questBadge { color:var(--blue); font-weight:600; margin-top:5px; overflow-wrap:anywhere }
+
+#companion .deckSlot { position:relative; display:flex; min-width:0 }
+#companion .deckSlot .deck-piece { width:100%; scroll-margin-block:16px 110px }
+#companion .deckSlot .deck-piece > small:first-child { padding-right:35px; min-height:32px; display:flex; align-items:center }
+#companion [data-swap-slot] { position:absolute; right:0; top:0; width:44px; height:44px; padding:0; font-size:23px; background:none; color:var(--blue); border:none; box-shadow:none }
+#companion .deck-piece[aria-pressed=true] + [data-swap-slot] { color:white }
+#replacePicker { position:fixed; inset:auto 0 auto; z-index:100; margin:0 auto; width:min(94vw,490px); max-height:none; max-width:none; box-sizing:border-box; border-radius:23px; border:1px solid var(--edge); background:var(--solid); color:var(--ink); padding:14px; box-shadow:0 0 0 100vmax #05173070; overflow:auto }
+#replacePicker[open] { display:flex; flex-direction:column }
+#replacePicker::backdrop { background:transparent; backdrop-filter:blur(5px) }
+#replacePicker > .row:first-child { margin-top:0 }
+#replaceTitle { overflow-wrap:anywhere }
+#replaceList { overflow-y:auto; overscroll-behavior:contain; min-height:82px }
+#companion .replacement { display:flex; align-items:center; gap:10px; width:100%; text-align:left; overflow-wrap:anywhere; margin-bottom:6px }

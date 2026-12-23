@@ -747,12 +747,13 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         <section class="panel">
           <div class="row spread"><h2>${t('Roster','編成')} · ${team.length}/12</h2><button class="cta" id="addUnits" ${state.squad.length>=12?'disabled':''}>${t('+ Add units','＋ 追加')}</button></div>
           ${summary.total?`<button class="wide ex-jump" id="jumpEX">EX · ${[...summary.groups].map(([key,items])=>esc(DeckTools.exName(key,jp))+' × '+items.length).join(' · ')} ↓</button>`:''}
-          ${team.length?`<p class="hint">${t('Tap a unit for abilities, blessings and leader options.','タップでとくせい・祝福・リーダー設定。')}</p>`:''}
-          <div class="deck-grid-ios">${team.map((u,i)=>`<button class="deck-piece" data-member="${i}" aria-pressed="false">
+          ${team.length?`<p class="hint">${t('Tap ⇄ to replace a unit or tap the card for details.','⇄ で入れ替え、カードをタップで詳細を表示。')}</p>`:''}
+          <div class="deck-grid-ios">${team.map((u,i)=>`<div class="deckSlot"><button class="deck-piece" data-member="${i}" aria-pressed="false">
           <small>${i===0?t('Leader','リーダー'):String(i+1).padStart(2,'0')}${u.ex?.length?' · EX':''}</small><strong>${esc(displayName(u))}</strong>
           <small>${elementLabel(u)} ${tierLabel(u)}</small><span>${esc(u.hiragana)}</span>
           <span class="counters">${esc(u.gimmick_en.map(g=>types[g]).join(' · ')||'—')}</span>
-          <span class="bonus">${bonusLabel(u)}</span></button>`).join('')}</div>
+          <span class="bonus">${bonusLabel(u)}</span></button>
+          <button data-swap-slot="${i}" aria-label="${t('Replace','入れ替え')} ${esc(displayName(u))}">⇄</button></div>`).join('')}</div>
           <div id="memberControls"></div>
           ${team.length?'':`<p class="hint">${t('Add characters from Units to build a deck. The first character is your leader.','図鑑から追加。最初のキャラがリーダーになります。')}</p>`}
         </section>
@@ -817,6 +818,100 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         go('savePreset',()=>storeDeck(-1));
         go('updatePreset',()=>storeDeck(state.activeDeck));
         go('addUnits',()=>{similar=null;page('units')});
+        function replaceMember(button){
+            const outgoing=team[Number(button.dataset.swapSlot)];
+            const slot=state.squad.indexOf(outgoing.id);
+            const taken=new Set(state.squad.map(baseId));
+            const letters=new Set(outgoing.hiragana);
+            const candidates=visibleUnits().filter(u=>!taken.has(baseId(u.id))).map(u=>{
+                const shared=[...available(u)].filter(c=>letters.has(c)).length;
+                const guards=outgoing.gimmick_en.filter(g=>BattleEngine.guards(u,g)).length;
+                return {u,score:3*shared+2*guards};
+            }).sort((a,b)=>b.score-a.score);
+            const sheet=document.createElement('dialog');
+            sheet.id='replacePicker';
+            sheet.setAttribute('aria-labelledby','replaceTitle');
+            sheet.innerHTML=`<div class="row"><strong class="grow" id="replaceTitle">${t('Replace','入れ替え')} · ${esc(displayName(outgoing))}</strong>
+                <button id="cancelReplace">${t('Cancel','キャンセル')}</button></div>
+                <input type="search" id="replaceQuery" aria-label="${t('Search units','キャラ検索')}" placeholder="${t('Name, ID, kana or ability','名前・ID・かな・特性')}">
+                <div class="row"><select id="replaceScope" class="grow" aria-label="${t('Collection','対象')}">${options({all:t('All units','全キャラ'),owned:t('Owned','所持')})}</select>
+                <small>${t('Similar first','類似順')}</small></div>
+                <div id="replaceList"></div>`;
+            root.append(sheet);
+            const input=$('#replaceQuery'),scope=$('#replaceScope'),list=$('#replaceList');
+            function fit(){
+                const viewport=window.visualViewport;
+                sheet.style.height=Math.min(620,(viewport?.height||innerHeight)*0.88)+'px';
+                sheet.style.top=((viewport?.offsetTop||0)+(viewport?.height||innerHeight)*0.06)+'px';
+            }
+            function close(){
+                window.visualViewport?.removeEventListener('resize',fit);
+                window.visualViewport?.removeEventListener('scroll',fit);
+                portraits.disconnect();
+                sheet.remove();
+                button.focus({preventScroll:true});
+            }
+            function render(){
+                const q=input.value.trim(),reading=kana(q);
+                const matches=candidates.filter(({u})=>{
+                    if(scope.value==='owned'&&!state.owned.includes(u.id))return false;
+                    return !q||u.id===q.replace(/^#/,'')||u.fullName?.includes(q)||kana(u.name).includes(reading)||
+                        u.name_ruby?.includes(reading)||available(u).includes(reading)||
+                        u.gimmick_en.some(g=>DeckTools.title(g).toLowerCase().includes(q.toLowerCase()))||
+                        u.gimmick_jp.some(g=>g.includes(q));
+                });
+                portraits.disconnect();
+                list.replaceChildren();
+                list.scrollTop=0;
+                if(!matches.length)list.textContent=t('No matching units outside this deck.','デッキ外に該当するキャラがいません。');
+                let shown=0;
+                function more(){
+                    const batch=matches.slice(shown,shown+24);
+                    for(const {u} of batch){
+                        const pick=document.createElement('button');
+                        pick.className='replacement';
+                        pick.dataset.id=u.id;
+                        pick.innerHTML=`<span class="portrait letter-avatar" aria-hidden="true">${esc(u.hiragana[0])}</span>
+                            <span class="grow">${esc(displayName(u))}${u.ex?.length?' · EX':''}
+                            <small>${elementLabel(u)} ${esc(available(u))}</small>
+                            <small>${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</small></span>`;
+                        pick.onclick=()=>{
+                            const draft=title.value;
+                            state.squad[slot]=u.id;
+                            save();
+                            close();
+                            deckPage();
+                            $('#presetTitle').value=draft;
+                            const card=all('[data-member]')[Number(button.dataset.swapSlot)];
+                            card.focus({preventScroll:true});
+                            card.scrollIntoView({block:'nearest'});
+                        };
+                        list.append(pick);
+                        portraits.watch(pick.firstElementChild,u.id);
+                    }
+                    shown+=batch.length;
+                    if(shown<matches.length){
+                        const next=document.createElement('button');
+                        next.className='wide';
+                        next.textContent=t('Show more','もっと見る');
+                        next.onclick=()=>{next.remove();more()};
+                        list.append(next);
+                    }
+                }
+                more();
+            }
+            input.oninput=scope.onchange=render;
+            go('cancelReplace',close);
+            sheet.oncancel=e=>{e.preventDefault();close()};
+            window.visualViewport?.addEventListener('resize',fit);
+            window.visualViewport?.addEventListener('scroll',fit);
+            fit();
+            if(sheet.showModal)sheet.showModal();
+            else sheet.setAttribute('open','');
+            render();
+            input.focus();
+        }
+        all('[data-swap-slot]').forEach(button=>button.onclick=()=>replaceMember(button));
         all('[data-member]').forEach(b=>b.onclick=()=>{
             const i=Number(b.dataset.member),u=team[i];
             const box=$('#memberControls'),open=b.getAttribute('aria-pressed')!=='true';

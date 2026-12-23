@@ -39,7 +39,7 @@ subprocess.run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0',
 subprocess.run([os.getenv('LD64','ld64.lld'),'-arch','arm64','-platform_version','ios','15.0','17.0','-no_adhoc_codesign','-o',app/'KotoDict',work/'main.o',*stubs],check=True)
 info = dict(CFBundleIdentifier='io.github.dragonicbear.kotodict',CFBundleExecutable='KotoDict',
     CFBundleName='KotoDict',CFBundleDisplayName='KotoDict',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='1.23.0',CFBundleVersion='28',MinimumOSVersion='15.0',
+    CFBundleShortVersionString='1.24.0',CFBundleVersion='29',MinimumOSVersion='15.0',
     CFBundleSupportedPlatforms=['iPhoneOS'],UIDeviceFamily=[1,2],LSRequiresIPhoneOS=True,
     NSPhotoLibraryUsageDescription='Choose a Kotodaman screenshot to read the board on this device.',
     NSCameraUsageDescription='Capture a board to read its letters on this device.',

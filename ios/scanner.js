@@ -204,13 +204,22 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             status.textContent=t('Check the curved mini letters first. Correct either reading or choose a unit.','上の小さな文字を優先します。読みを修正するかキャラを選択してください。');
             $('#review').insertAdjacentHTML('beforeend',`<h3>${t('Hand suggestions','手札候補')}</h3>
                 ${letters.map((c,i)=>`<div class="row"><b>${'ABCD'[i]}</b><input class="scan-letter" aria-label="Kana ${'ABCD'[i]}" value="${esc(c)}"><select class="grow scan-unit" aria-label="Unit ${'ABCD'[i]}"></select></div>
+                    <label class="scanRequired"><input type="checkbox" data-scan-required="${i}">${t('Must Include','必須キャラ')} ${'ABCD'[i]}</label>
                     <label class="scan-clues">${hints[i].element?`<b data-element="${hints[i].element}">${hints[i].element}</b>`:''}
                         ${t('Mini letters','サブ文字')}<input class="scan-mini" aria-label="${t('Mini letters','サブ文字')} ${'ABCD'[i]}" value="${esc(hints[i].line)}" placeholder="—" autocomplete="off"></label>`).join('')}
                 <small id="handStatus"></small><div class="row"><button class="cta" id="applyBoth">${t('Use board & hand','盤面と手札を反映')}</button><button id="applyHand">${t('Hand only','手札のみ')}</button></div>`);
             const fields=[...box.querySelectorAll('.scan-letter')],selects=[...box.querySelectorAll('.scan-unit')];
             const minis=[...box.querySelectorAll('.scan-mini')];
             const selected=()=>selects.map((el,i)=>el.value||oldHand[i]);
+            const checks=[...box.querySelectorAll('[data-scan-required]')];
+            const required=()=>checks.filter(el=>el.checked).map(el=>el.value);
             function validate(){
+                checks.forEach((el,i)=>{
+                    const id=selects[i].value;
+                    if(el.value!==id)el.checked=false;
+                    el.value=id;
+                    el.disabled=!id;
+                });
                 const ids=selected().filter(Boolean),duplicate=new Set(ids).size!==ids.length;
                 const n=selects.filter(el=>el.value).length;
                 $('#handStatus').textContent=duplicate?t('Choose distinct units for A–D.','同じキャラが重複しています。'):
@@ -240,8 +249,8 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             fields.forEach((el,i)=>el.oninput=minis[i].oninput=()=>{overrides.delete(i);suggest()});
             refreshHand=suggest;
             suggest();
-            $('#applyHand').onclick=()=>{apply(null,null,selected());close()};
-            $('#applyBoth').onclick=()=>{apply(chars(),placed,selected());close()};
+            $('#applyHand').onclick=()=>{apply(null,null,selected(),required());close()};
+            $('#applyBoth').onclick=()=>{apply(chars(),placed,selected(),required());close()};
         }catch{status.textContent=t('Could not read this image. Enter the tiles manually.','認識できません。手入力してください。')}
         finally{read.disabled=false}
     };

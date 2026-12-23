@@ -171,25 +171,27 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     function battle(){
         const ranks={overall:t('Balanced','総合'),combo:t('Combos','コンボ'),sugo:'すごわざ',weak:t('Weakness','弱点'),longest:t('Longest word','文字数'),hit:t('Gimmick hits','ギミック対応')};
         content.innerHTML=`<section class="panel">
-        <div class="row spread"><h2>${t('Quick battle','クイックバトル')}</h2><button id="resetBoard">${t('Clear','クリア')}</button></div>
-        <p class="hint">${t('Enter fixed letters. Leave 1–4 tiles open.','固定文字を入力し、1〜4マス空けます。')}</p>
-        <div class="seven" id="quickBoard">${state.board.map((v,i)=>`<input aria-label="${t('Tile','マス')} ${i+1}" placeholder="·" value="${esc(v)}" autocomplete="off" autocapitalize="none">`).join('')}</div>
-        <small>${t('Gimmick','ギミック')}</small>
-        <div class="seven" id="tileButtons">${state.board.map((v,i)=>`<button data-tile="${i}"></button>`).join('')}</div>
-        <div id="tilePicker"></div>
-        <p id="ruleSummary" class="hint"></p>
-        <div class="row"><button class="wide" id="scan">${t('Scan screenshot','画像を読取')}</button></div>
+        <div class="row spread battleHead"><h2>${t('Battle','バトル')}</h2><button id="scan">${t('Scan screenshot','画像を読取')}</button><button id="resetBoard">${t('Clear','クリア')}</button></div>
         <div id="scanner"></div>
+        <div class="boardModes">${[t('Letters','文字'),t('Gimmicks','ギミック'),t('Play','配置')].map((label,i)=>`<button data-mode="${i}">${label}</button>`).join('')}</div>
+        <div class="seven" id="quickBoard">${state.board.map((v,i)=>`<div class="boardCell">
+            <input aria-label="${t('Tile','マス')} ${i+1}" placeholder="·" value="${esc(v)}" autocomplete="off" autocapitalize="none">
+            <button class="boardFace" hidden></button><small></small></div>`).join('')}</div>
+        <small id="boardHelp"></small>
+        <div id="tilePicker"></div>
+        <small id="ruleSummary"></small>
+        <div id="trial" hidden></div>
         <details id="rules"><summary>${t('Quest boards','クエスト盤面')}</summary>
         <label>${t('Weakness theme','弱点テーマ')}<select id="weakness">${option('',t('None','なし'),state.weakness)+themes.map(v=>option(v,v,state.weakness)).join('')}</select></label>
         <div id="quests"></div>
         <div class="row"><input class="grow" maxlength="48" id="questName" placeholder="${t('New quest name','新しいクエスト名')}"><button id="saveQuest">${t('Create','作成')}</button></div>
         <small id="questInfo" role="status"></small></details></section>
         <section class="panel"><div class="row spread"><h2>${t('Current hand','手札')}</h2><button id="clearHand">${t('Clear','クリア')}</button></div>
+        <small id="handHelp">${t('Check a unit to require it. Tap its name to change it.','チェックで必須に設定。名前をタップで変更。')}</small>
         <div class="hand"></div><div id="handPicker"></div>
         <div class="row"><button class="grow" id="handOnly">A–D</button><button class="grow" id="deckMode">${t('Full deck','全デッキ')} · ${roster().length}</button></div>
-        <small id="sourceNote"></small>
         <details id="requiredPanel"><summary id="requiredSummary"></summary>
+            <small id="sourceNote"></small>
             <small id="requiredHint"></small>
             <div id="requiredUnits"></div>
             <button class="wide" id="clearRequired">${t('Clear selection','選択を解除')}</button>
@@ -198,8 +200,10 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         <label class="row" hidden id="raidRow"><input type="checkbox" id="raid" ${state.raid?'checked':''}>
         ${t('Apply raid bonuses (大討伐)','大討伐の追加コンボを適用')}</label>
         <div class="row"><select aria-label="Rank" class="grow" id="rank">${options(ranks,state.rank)}</select><button class="cta" id="solve">${t('Find moves','候補を検索')}</button></div></section>
-        <section class="panel" id="trial" hidden></section>
+
         <div class="moves-summary" id="moves" aria-live="polite"></div>`;
+        const canPlay=()=>[1,2,3,4].includes(state.board.filter(c=>!c).length);
+        let boardMode=canPlay()?2:0;
         let editing=-1,selected=-1,timer,preferred='';
         let pins=[],history=[],boardKey='';
         function resetTrial(){
@@ -228,8 +232,8 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 occupied.size>count?t('Too many units for the board. Clear a selection or undo a placement.','必須キャラが空きマスより多いため、選択か配置を解除してください。'):
                 t('Every move must play all checked units. Placed units already count.','選んだキャラを全員使う候補を検索します。配置済みのキャラも含みます。');
         }
-        $('#requiredUnits').onchange=e=>{
-            const {checked,dataset:{required:id}}=e.target;
+        $('.hand').onchange=$('#requiredUnits').onchange=e=>{
+            const {checked,dataset}=e.target,id=dataset.required||dataset.handRequired;
             if(checked)mustInclude.add(id);else mustInclude.delete(id);
             change($('#moves').hasChildNodes());
         };
@@ -247,30 +251,21 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             const {hand,tag,ex}=view;
             drawRequired(view);
             renderHand();
-            all('#quickBoard input').forEach((cell,i)=>{
-                cell.placeholder=pins[i]?.observed?pins[i].c:'·';
-                cell.classList.toggle('observed',!!pins[i]?.observed);
-            });
             const openings=state.board.filter(c=>!c).length;
-            box.hidden=!openings||openings>4;
+            if(boardMode===2&&!canPlay())boardMode=0;
+            paintBoard(hand,tag);
+            box.hidden=boardMode!==2;
             if(box.hidden){box.replaceChildren();return}
             const current=BattleEngine.partialWords(state.board,state.tiles,pins,find);
             const count=pins.filter(Boolean).length;
             const names=current.map(w=>w.word);
-            box.innerHTML=`<div class="row spread"><h2>${t('Try placements','試し置き')} · ${count}/${openings}</h2>
+            box.innerHTML=`<div class="row spread" ${!count&&!history.length?'hidden':''}><b>${count}/${openings} ${t('placed','配置済み')}</b>
                 <button id="undoPin" ${history.length?'':'disabled'}>${t('Undo','戻す')}</button>
                 <button id="clearPins" ${count?'':'disabled'}>${t('Reset','リセット')}</button></div>
-                <div class="seven">${state.board.map((c,p)=>{
-                    if(c)return `<span>${esc(c)}</span>`;
-                    const pin=pins[p],id=pin?hand.findIndex(u=>u?.id===pin.id):-1;
-                    return `<button data-place="${p}" class="${pin?'mine':''}" aria-pressed="${selected===p}" aria-label="${t('Tile','マス')} ${p+1} ${pin?esc(hand[id].name)+' '+esc(pin.c):''}">
-                        ${pin?esc(pin.c):'＋'}<small>${pin?tag(id)+(pin.kind?'★':''):p+1}</small></button>`;
-                }).join('')}</div>
                 ${count?`<p class="formed"><b>${t('Words now','成立したことば')}</b> · ${esc(names.join(' · ')||'—')}</p>`:''}
                 ${pins.map((pin,i)=>pin?.observed?`<small>${i+1} · ${esc(pin.c)} · ${esc(byId.get(pin.id).name)}</small>`:'').join('')}
                 <div id="drawChoices" class="row"></div><div id="trialDraw"></div>
-                <div id="trialPicker"></div>
-                <small>${count===openings?t('All tiles filled. Tap a played tile to edit it.','配置完了。配置済みの文字をタップして変更。'):count?t('Choose another unit or draw a replacement. Tap a played tile to edit it.','次のキャラを選択するか手札を補充。配置済みの文字をタップして変更。'):t('Tap + to place a unit.','＋でキャラを配置。')}</small>`;
+                <div id="trialPicker"></div>`;
             if(count<openings)for(const [i,card] of handView(pins).entries()){
                 if(card.parent<0||card.id)continue;
                 const btn=document.createElement('button');
@@ -286,12 +281,6 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 change(true);
             });
             go('clearPins',()=>place(null));
-            all('[data-place]').forEach(btn=>btn.onclick=()=>{
-                const p=Number(btn.dataset.place);
-                pick(-1);
-                selected=selected===p?-1:p;
-                drawTrial();
-            });
             if(selected<0)return;
             const p=selected,other=pins.slice();
             other[p]=null;
@@ -342,6 +331,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             if(choices.length)showKana(Math.max(0,prev));
         }
         function place(p,pin){
+            boardMode=2;editing=-1;$('#tilePicker').replaceChildren();
             history.push(pins);
             pins=p===null?[]:pins.slice();
             if(p!==null){
@@ -357,7 +347,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 }
             }
             change(true);
-            $('#trial').scrollIntoView({block:'nearest'});
+            $('#quickBoard').scrollIntoView({block:'start'});
         }
         function runTrial(auto){
             clearTimeout(timer);
@@ -419,9 +409,9 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         function change(refresh=false){
             revision++;save();$('#moves').replaceChildren();
             clearTimeout(timer);
-            const key=JSON.stringify([state.board,state.tiles,state.exUsed,state.exOff]);
+            const key=JSON.stringify([state.board,state.exUsed,state.exOff]);
             if(key!==boardKey){
-                // Editing gimmicks or marking a spent EX only invalidates hypothetical plays.
+                // Editing fixed letters or spending EX only invalidates hypothetical plays.
                 const confirmed=pins.map((pin,i)=>pin?.observed&&!state.board[i]?pin:null);
                 resetTrial();pins=confirmed;boardKey=key;
             }
@@ -437,24 +427,80 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             delete $('#solve').dataset.busy;
             $('#solve').textContent=t('Find moves','候補を検索');
             $('#ruleSummary').textContent=[state.weakness,...state.tiles.map((g,i)=>g?(i+1)+' · '+tileNames[g]:'')].filter(Boolean).join(' / ');
-            all('[data-tile]').forEach((btn,i)=>{
-                const g=state.tiles[i];
-                btn.textContent=g?(g.startsWith('laser')?tileNames[g].slice(-1):tileNames[g].slice(0,jp?2:3)):'+';
-                btn.setAttribute('aria-label',t('Gimmick','ギミック')+' '+(i+1)+' '+(tileNames[g]||''));
-                btn.setAttribute('aria-pressed',!!g);
+        }
+        function setMode(mode){
+            boardMode=mode;
+            editing=selected=-1;
+            $('#tilePicker').replaceChildren();
+            pick(-1);
+            drawTrial();
+        }
+        all('[data-mode]').forEach(btn=>btn.onclick=()=>setMode(Number(btn.dataset.mode)));
+        function paintBoard(hand,tag){
+            const playable=canPlay();
+            all('[data-mode]').forEach((btn,i)=>{
+                btn.disabled=i===2&&!playable;
+                btn.setAttribute('aria-pressed',i===boardMode);
+            });
+            $('#boardHelp').textContent=boardMode===0?t('Enter fixed letters. Leave 1–4 tiles open.','固定文字を入力し、1〜4マス空けます。'):
+                boardMode===1?t('Tap a tile, then choose its gimmick.','マスをタップしてギミックを選択。'):
+                t('Tap + to place a unit or a fixed letter to set its gimmick.','＋で配置、固定文字でギミックを設定。');
+            all('.boardCell').forEach((cell,i)=>{
+                const input=cell.querySelector('input'),btn=cell.querySelector('button'),badge=cell.querySelector('small');
+                const pin=pins[i],fixed=state.board[i],g=state.tiles[i];
+                const id=pin?hand.findIndex(u=>u?.id===pin.id):-1;
+                const play=boardMode===2&&!fixed;
+                input.hidden=boardMode!==0;
+                btn.hidden=!boardMode;
+                delete btn.dataset.place;delete btn.dataset.tile;
+                if(boardMode)btn.dataset[play?'place':'tile']=i;
+                btn.classList.toggle('mine',!!pin);
+                btn.setAttribute('aria-pressed',play?selected===i:editing===i);
+                const source=id>=0?tag(id)+(pin.kind?'★':''):'';
+                btn.innerHTML=esc(fixed||pin?.c||(play?'＋':'·'))+(source?`<small>${source}</small>`:'');
+                btn.setAttribute('aria-label',[t('Tile','マス'),i+1,fixed||pin?.c||t('Open','空き'),source,g&&tileNames[g]].filter(Boolean).join(' '));
+                badge.hidden=!g&&boardMode!==1;
+                badge.textContent=g?(g.startsWith('laser')?tileNames[g].slice(-1):tileNames[g].slice(0,jp?2:4)):i+1;
+                badge.classList.toggle('marked',!!g);
+                btn.onclick=()=>{
+                    pick(-1);
+                    if(play){
+                        selected=selected===i?-1:i;
+                        drawTrial();
+                    }else{
+                        if(boardMode!==1)setMode(1);
+                        chooseTile(i);
+                    }
+                };
             });
         }
         function chooseTile(i){
             const box=$('#tilePicker');
-            if(editing===i){editing=-1;box.replaceChildren();return}
-            editing=i;
+            editing=editing===i?-1:i;
+            drawTrial();
+            if(editing<0){box.replaceChildren();return}
             const letter=state.board[i];
-            box.innerHTML=`<label>${t('Tile','マス')} ${i+1} · ${esc(letter||t('Open','空き'))}
-            <select data-cell="${i}">${option('',t('Gimmick','ギミック'),state.tiles[i])+BattleEngine.options(letter).map(g=>option(g,tileNames[g],state.tiles[i])).join('')}</select></label>
-            <small>${letter?t('Blocks require an adjacent breaker in a shared word. Walls stop words crossing them. For lasers, mark the firing direction and play the nearest guard first.','隣接ブレイカーとブロックを含むことばが必要。ウォールは横断不可。レーザーの方向を指定し、最寄りのガードから配置。'):t('Choose a placement hazard. Only units with the matching guard are used.','対応ガードを持つキャラのみ配置します。')}</small>`;
-            box.querySelector('select').onchange=e=>{state.tiles[i]=e.target.value;change();chooseTile(i)};
+            box.innerHTML=`<strong>${t('Tile','マス')} ${i+1} · ${esc(letter||t('Open','空き'))}</strong>
+                <div class="row">${['',...BattleEngine.options(letter)].map(g=>`<button data-gimmick="${g}" aria-pressed="${(state.tiles[i]||'')===g}">${esc(g?tileNames[g]:t('None','なし'))}</button>`).join('')}</div>`;
+            all('[data-gimmick]').forEach(btn=>btn.onclick=()=>{
+                const refresh=$('#moves').hasChildNodes();
+                const gimmick=btn.dataset.gimmick;
+                if(state.tiles[i]!==gimmick){
+                    state.tiles[i]=gimmick;
+                    history=[];
+                    const pin=pins[i];
+                    if(pin&&!pin.observed){
+                        const {hand,ex}=battleUnits(pins);
+                        const unit=hand.find(u=>u?.id===pin.id);
+                        const free=pins.some((v,p)=>p!==i&&v?.kind)?{}:ex;
+                        const play=unit&&BattleEngine.plays(unit,gimmick,free,[pin.c]).find(x=>x.c===pin.c);
+                        pins[i]=play?{...pin,...play}:null;
+                    }
+                }
+                editing=-1;box.replaceChildren();
+                change(refresh);
+            });
         }
-        all('[data-tile]').forEach((btn,i)=>btn.onclick=()=>chooseTile(i));
         const cells=all('#quickBoard input');
         const update=(i,value)=>{
             const chars=[...kana(value.trim())].filter(c=>/^[ぁ-ゖー]$/.test(c));
@@ -462,7 +508,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             if(state.board[i]===cells[i].value)return;
             state.board[i]=cells[i].value;
             if(!BattleEngine.options(state.board[i]).includes(state.tiles[i]))state.tiles[i]='';
-            if(editing!==-1)chooseTile(editing);
+            editing=-1;$('#tilePicker').replaceChildren();
             change();
         };
         cells.forEach((cell,i)=>{
@@ -478,17 +524,23 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             };
         });
         go('resetBoard',()=>{mustInclude.clear();state.tiles.fill('');state.board.fill('');state.weakness='';change();battle()});
-        go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,ids)=>{
+        go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,ids,required=[])=>{
             resetTrial();
-            if(ids)state.hand=ids;
+            if(ids){
+                state.hand=ids;
+                mustInclude.clear();
+                for(const id of required)mustInclude.add(id);
+            }
             state.searchPick='';
+            editing=-1;$('#tilePicker').replaceChildren();
             if(row){
                 row.forEach((c,i)=>update(i,placed[i]?'':c));
                 // A screenshot can include a replacement hand drawn after these plays.
                 pins=placed.map((id,i)=>id?{id,c:row[i],source:state.hand.includes(id)?state.hand.indexOf(id):SCANNED,observed:true}:null);
             }
+            boardMode=canPlay()?2:0;
             change();
-            if(pins.some(Boolean))$('#trial').scrollIntoView({block:'nearest'});
+            requestAnimationFrame(()=>$('#quickBoard')?.scrollIntoView({block:'center'}));
         },esc));
         for(const k of ['rank','weakness']) $('#'+k).onchange=e=>{state[k]=e.target.value;change()};
         function quests(){
@@ -535,10 +587,13 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         const mainPicker=$('#handPicker');
         let slot=-1,handMarkup='';
         function renderHand(){
+            const occupied=new Set([...mustInclude,...pins.filter(Boolean).map(pin=>pin.id)]);
+            const full=occupied.size>=Math.min(4,state.board.filter(c=>!c).length);
             const markup=handView(pins).map(({id,parent,depth},i)=>{
                 const draw=parent>=0;
                 const u=byId.get(id);
-                return `<button data-slot="${i}" aria-expanded="${slot===i}"><small>${'ABCD'[i]}${draw&&u?depth+1:''}　${u?esc(available(u)):draw?t('Played','配置済み'):''}</small>${esc(u?.name||(draw?t('+ Draw unit','＋ 補充'):t('+ Pick unit','＋ 選択')))}</button>`;
+                return `<div class="handCard"><button data-slot="${i}" aria-expanded="${slot===i}"><small>${'ABCD'[i]}${draw&&u?depth+1:''}　${u?esc(available(u)):draw?t('Played','配置済み'):''}</small>${esc(u?.name||(draw?t('+ Draw unit','＋ 補充'):t('+ Pick unit','＋ 選択')))}</button>
+                ${u?`<label><input type="checkbox" aria-label="${t('Must Include','必須キャラ')} ${'ABCD'[i]} ${esc(u.name)}" data-hand-required="${esc(id)}" ${mustInclude.has(id)?'checked':''} ${full&&!occupied.has(id)?'disabled':''}></label>`:''}</div>`;
             }).join('');
             if(markup===handMarkup)return;
             handMarkup=markup;
@@ -566,6 +621,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                     state.hand[i]=id;
                     history=[];
                 }
+                if(canPlay()&&boardMode!==2)setMode(2);
                 if(state.searchPick===id||!pins.some(pin=>pin?.kind==='search'))state.searchPick='';
                 change();
             };
@@ -591,7 +647,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         }
         go('handOnly',()=>mode(false));go('deckMode',()=>mode(true));
         go('clearHand',()=>{mustInclude.clear();resetTrial();state.hand.fill('');state.searchPick='';change()});
-        go('solve',()=>runTrial(false));
+        go('solve',()=>{if(canPlay()&&boardMode!==2)setMode(2);runTrial(false)});
         renderHand();mode(state.fullDeck);
     }
     // Follow successive draws in each hand slot without mutating the original hand.
@@ -654,7 +710,9 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         const moves=await BattleEngine.solve({...state,hand,ex,pins,mustInclude,find,map,cancel:()=>revision!==run});
         if(revision!==run) return;
         delete $('#solve').dataset.busy;$('#solve').textContent=t('Find moves','候補を検索');
-        if(!auto&&out.getBoundingClientRect().top>window.innerHeight*.58)out.scrollIntoView({block:'start'});
+        if(!auto)requestAnimationFrame(()=>{
+            if(revision===run&&out.getBoundingClientRect().top>window.innerHeight*.38)out.scrollIntoView({block:'start'});
+        });
         const partial=state.board.map((c,p)=>c||pins[p]?.c||'');
         const suggestions=BattleEngine.missing(partial,letters,find,state.tiles);
         const guide=partial.every(Boolean)||pins.some(Boolean)?'':`<details class="panel" ${moves.length?'':'open'}><summary>${t('Useful letters by tile','マス別おすすめ文字')}</summary>
@@ -672,9 +730,11 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             return `<p class="ex-note"><b>EX · ${esc(DeckTools.exName(provider.skill.kind,jp))}</b> · ${esc(provider.unit.name)}
                 <br>${action}${tag(id)} ${esc(hand[id].name)} → ${esc(text[use.pos])}</p>`;
         }
-        out.innerHTML=`<p class="hint">${t('Tap a played letter to try it. Tap a word to highlight or clear it. Hits do not guarantee a break. Adjacent Freeze units need the block cleared to act. ? means check manually.','配置文字をタップして試し置き。ことばをタップで強調・解除。破壊は耐久次第。隣接キャラはフリーズ破壊後に行動可能。? は要確認。')}</p>
-        <div class="cards">${moves.map(({text,holes,slots,score,words,hits,ex:use,skills:triggers},n)=>`<article class="panel">
-        <div class="row spread"><strong>#${n+1}　${score.combo} ${t('combo','コンボ')}</strong><b class="tags">すごわざ × ${score.sugo}</b></div>
+        const leadWord=words=>words.reduce((best,w)=>w.length>best.length?w:best).word;
+        out.innerHTML=`<div class="cards">${moves.map(({text,holes,slots,score,words,hits,ex:use,skills:triggers},n)=>`<article class="panel moveCard">
+        <details><summary><span class="grow"><strong>${esc(leadWord(words))}</strong>
+        <small>${esc(text)} · ${slots.map(tag).join(' ')}${use?' · EX':''}</small></span>
+        <span class="moveScore">${score.combo} ${t('combo','コンボ')}<small>すごわざ × ${score.sugo}</small></span></summary>
         <small class="origin">${score.fromHand}/${holes.length} ${t('from hand','手札')} · ${words.length} ${t('words','語')} + ${score.combo-words.length} ${t('bonus','追加')}</small>
         ${exNote(use,slots,holes,text)}
         <div class="seven">${[...text].map((c,i)=>{
@@ -695,7 +755,8 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         ${hits.map(h=>`<small>${h.pos+1} · ${esc(tileNames[h.kind])} × ${h.count} ${h.via?'← '+h.via.map(i=>tag(slots[holes.indexOf(i)])).join(' / '):''}</small>`).join('')}
         <small>${t('Longest','最長')} ${score.longest}　${t('Weakness','弱点')} ${score.weak}　${t('Gimmick hits','対応数')} ${score.hit}</small>
         <div class="row">${words.map(w=>`<button data-range="${w.start},${w.end}" aria-pressed="false">${state.weakness&&map.get(w.word)?.includes(state.weakness)?'★ ':''}${esc(w.word)}</button>`).join('')}</div>
-        <small class="word-info"></small></article>`).join('')}</div>${guide}`;
+        <small class="word-info"></small></details></article>`).join('')}</div>
+        <p class="hint">${t('Tap a played letter to try it. Tap a word to highlight or clear it. Hits do not guarantee a break. Adjacent Freeze units need the block cleared to act. ? means check manually.','配置文字をタップして試し置き。ことばをタップで強調・解除。破壊は耐久次第。隣接キャラはフリーズ破壊後に行動可能。? は要確認。')}</p>${guide}`;
         all('[data-pin]').forEach(btn=>btn.onclick=()=>{
             const [n,j]=btn.dataset.pin.split(',').map(Number);
             const move=moves[n],p=move.holes[j],u=hand[move.slots[j]];

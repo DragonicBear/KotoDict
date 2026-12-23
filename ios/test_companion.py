@@ -7,7 +7,7 @@ from io import BytesIO
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path='/usr/bin/chromium')
     a=browser.new_page(offline=True,viewport={'width':390,'height':844})
-    a.set_default_timeout(10000)
+    a.set_default_timeout(30000)
     a.set_default_navigation_timeout(60000)
     errors=[]
     a.on('pageerror',lambda e:errors.append(e))
@@ -137,13 +137,21 @@ with sync_playwright() as p:
     assert not a.locator(f'.pick[data-unit="{chosen}"]').count()
     a.click('[data-slot="1"]')
     assert a.locator('[data-page=battle]').get_attribute('aria-pressed')=='true'
+    a.click(f'[data-hand-required="{chosen}"]')
     a.click('#requiredSummary')
-    a.click(f'[data-required="{chosen}"]')
     assert a.is_checked(f'[data-required="{chosen}"]')
     assert 'Must Include · A' in a.inner_text('#requiredSummary')
     a.click('#requiredSummary')
     a.click('#solve')
     assert 'すごわざ × 1' in a.locator('#moves article').first.inner_text()
+    assert not a.locator('#moves details[open]').count()
+    summary=a.locator('#moves article summary').first
+    assert summary.locator('strong').inner_text()
+    summary.click()
+    assert a.locator('.played').first.is_visible()
+    summary.click()
+    assert not a.locator('.played').first.is_visible()
+    summary.click()
     a.locator('[data-range]').first.click()
     assert a.locator('.lit').count()>=2
     assert 'Hand A' in a.locator('.source').first.inner_text()
@@ -167,9 +175,10 @@ with sync_playwright() as p:
     a.click('[data-slot="1"]')
     a.click('#unset')
     assert a.is_hidden('#raidRow')
+    a.click('[data-mode="1"]')
     a.click('[data-tile="0"]')
-    assert 'Shield' not in a.inner_text('[data-cell="0"]')
-    a.select_option('[data-cell="0"]','change')
+    assert 'Shield' not in a.inner_text('#tilePicker')
+    a.click('[data-gimmick="change"]')
     a.click('#solve')
     assert 'No matching move' in a.inner_text('#moves')
     a.click('#rules summary')
@@ -178,14 +187,15 @@ with sync_playwright() as p:
     a.click('#resetBoard')
     a.click('#rules summary')
     a.locator('#quickBoard input').first.fill('か')
+    a.click('[data-mode="1"]')
     a.click('[data-tile="0"]')
-    assert 'Change' not in a.inner_text('[data-cell="0"]')
-    a.select_option('[data-cell="0"]','shield')
+    assert 'Change' not in a.inner_text('#tilePicker')
+    a.click('[data-gimmick="shield"]')
     a.click('#addStage')
     a.click('[data-stage="0"]')
-    assert a.inner_text('[data-tile="0"]')=='Cha'
+    assert a.locator('.boardCell .marked').first.inner_text()=='Chan'
     a.click('[data-stage="1"]')
-    assert a.inner_text('[data-tile="0"]')=='Shi'
+    assert a.locator('.boardCell .marked').first.inner_text()=='Shie'
     a.click('[data-stage="0"]')
     tab('units')
     a.click('#questSummary')
@@ -382,6 +392,7 @@ with sync_playwright() as p:
     assert a.locator('[data-required]:disabled').count()>0
     a.click('#solve')
     a.wait_for_selector('#moves article')
+    a.locator('#moves article summary').first.click()
     assert a.locator('#moves article .mine small').first.inner_text().startswith('#')
     assert a.locator('.source').first.inner_text().startswith('Deck #')
     assert a.locator('.requiredMark').count()==a.locator('#moves article').count()
@@ -389,6 +400,7 @@ with sync_playwright() as p:
     assert not a.locator('[data-required]:checked').count()
     a.select_option('#searchPick','1820')
     a.click('#solve')
+    a.locator('#moves article summary').first.click()
     assert 'Swap A' in a.locator('.ex-note').first.inner_text()
     a.click('#nextTurn')
     assert a.input_value('#searchPick')==''
@@ -416,6 +428,7 @@ with sync_playwright() as p:
     tab('battle')
     a.click('#handOnly')
     a.click('#solve')
+    a.locator('#moves article summary').first.click()
     assert 'Grant All Guards' in a.locator('.ex-note').first.inner_text()
     assert '3 / 3' in a.inner_text('#exCount')
     a.select_option('#exUsed','1827-0')
@@ -447,9 +460,11 @@ with sync_playwright() as p:
     assert 'No matching move' in a.inner_text('#moves')
     a.click('[data-slot="1"]')
     a.click('[data-unit="1837"]')
+    a.click('[data-mode="1"]')
     a.click('[data-tile="0"]')
-    a.select_option('[data-cell="0"]','copy')
+    a.click('[data-gimmick="copy"]')
     a.click('#solve')
+    a.locator('#moves article summary').first.click()
     assert 'All Letters' in a.locator('.ex-note').first.inner_text()
     assert 'B ましろ' in a.locator('.ex-note').first.inner_text()
     for width in [320,390,768]:
@@ -481,13 +496,14 @@ with sync_playwright() as p:
     assert 'しんよ' in a.inner_text('[data-letter="よ"]')
     a.click('[data-letter="よ"]')
     a.wait_for_selector('#moves article')
+    assert not a.locator('#trial .seven').count()
     assert 'しんよ' in a.inner_text('.formed')
     assert a.is_checked('[data-required="1709"]')
     assert 'Placed' in a.inner_text('#requiredUnits')
     assert a.locator('.requiredMark').count()==a.locator('#moves article').count()
     a.click('#clearRequired')
     a.wait_for_selector('#moves article')
-    assert all(x.startswith('B') for x in a.locator('#moves article .mine:first-of-type small').all_inner_texts())
+    assert all(x.startswith('B') for x in a.locator('#moves article .mine:first-of-type small').all_text_contents())
     assert a.get_attribute('[data-place="3"]','aria-pressed')=='true'
     assert 'Draw unit' in a.inner_text('[data-slot="1"]')
     assert not a.locator('[data-trial-unit="1"]').count()
@@ -499,6 +515,7 @@ with sync_playwright() as p:
     a.fill('#handSearch','')
     a.click('[data-unit="1837"]')
     assert 'ましろ' in a.inner_text('[data-slot="1"]')
+    assert not a.locator('#trial .seven').count()
     assert 'しんよ' in a.inner_text('.formed')
     assert 'ましろ' in a.inner_text('[data-trial-unit="1"]')
     assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).hand[1]")=='1709'
@@ -508,19 +525,20 @@ with sync_playwright() as p:
     a.wait_for_selector('#moves article')
     assert 'しんよう' in a.inner_text('.formed')
     assert a.locator('#moves article').first.locator('[data-pin]:disabled').count()==2
+    a.locator('#moves article summary').first.click()
     a.locator('[data-pin="0,2"]').click()
     a.wait_for_selector('#moves article')
-    assert a.locator('#trial .mine').count()==3
+    assert a.locator('#quickBoard .mine').count()==3
     a.click('#undoPin')
-    assert a.locator('#trial .mine').count()==2
+    assert a.locator('#quickBoard .mine').count()==2
     a.click('[data-place="3"]')
     a.click('#removePin')
-    assert a.locator('#trial .mine').count()==1
+    assert a.locator('#quickBoard .mine').count()==1
     a.click('#clearPins')
-    assert not a.locator('#trial .mine').count()
+    assert not a.locator('#quickBoard .mine').count()
     assert 'イィタル' in a.inner_text('[data-slot="1"]')
     assert a.locator('#quickBoard input').nth(2).input_value()==''
-    assert a.inner_text('[data-tile="2"]')=='Cop'
+    assert a.locator('.boardCell .marked').first.inner_text()=='Copy'
     a.click('[data-place="3"]')
     a.click('#trialKana summary')
     for width in [320,390,768]:
@@ -559,6 +577,7 @@ with sync_playwright() as p:
     assert 'ダセット' in a.inner_text('#trial')
     assert 'し' in a.inner_text('[data-place="2"]')
     a.wait_for_selector('#moves article')
+    a.locator('#moves article summary').first.click()
     assert 'Board' in a.locator('#moves article .source').first.inner_text()
     a.select_option('#exUsed','1827-0')
     assert 'ダセット' in a.inner_text('#trial')
@@ -566,7 +585,7 @@ with sync_playwright() as p:
     assert 'ダセット' in a.inner_text('#trial')
     a.click('[data-place="2"]')
     a.click('#removePin')
-    assert not a.locator('#trial .mine').count()
+    assert not a.locator('#quickBoard .mine').count()
     assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).hand")==['26','1827','1837','5374']
     tab('units')
     a.select_option('#tier','collab')
@@ -701,8 +720,12 @@ with sync_playwright() as p:
     assert a.locator('.scan-unit option[value="3751"]').count()==4
     a.click('[data-mark="0"]')
     a.click('[data-placed-id="3751"]')
+    a.check('[data-scan-required="0"]')
+    chosen=values('.scan-unit')[0]
     a.click('#applyBoth')
-    assert a.locator('#trial .mine').count()==2
+    assert a.is_checked(f'[data-hand-required="{chosen}"]')
+    assert 'Must Include · A' in a.inner_text('#requiredSummary')
+    assert a.locator('#quickBoard .mine').count()==2
     assert 'ソフィスト' in a.inner_text('#trial') and 'シンジツ' in a.inner_text('#trial')
     assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

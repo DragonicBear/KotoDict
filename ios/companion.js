@@ -167,6 +167,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         }
         return ex;
     }
+    const mustInclude=new Set();
     function battle(){
         const ranks={overall:t('Balanced','総合'),combo:t('Combos','コンボ'),sugo:'すごわざ',weak:t('Weakness','弱点'),longest:t('Longest word','文字数'),hit:t('Gimmick hits','ギミック対応')};
         content.innerHTML=`<section class="panel">
@@ -188,6 +189,11 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         <div class="hand"></div><div id="handPicker"></div>
         <div class="row"><button class="grow" id="handOnly">A–D</button><button class="grow" id="deckMode">${t('Full deck','全デッキ')} · ${roster().length}</button></div>
         <small id="sourceNote"></small>
+        <details id="requiredPanel"><summary id="requiredSummary"></summary>
+            <small id="requiredHint"></small>
+            <div id="requiredUnits"></div>
+            <button class="wide" id="clearRequired">${t('Clear selection','選択を解除')}</button>
+        </details>
         <div id="turnEX"></div>
         <label class="row" hidden id="raidRow"><input type="checkbox" id="raid" ${state.raid?'checked':''}>
         ${t('Apply raid bonuses (大討伐)','大討伐の追加コンボを適用')}</label>
@@ -199,6 +205,35 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         function resetTrial(){
             pins=[];history=[];selected=-1;
         }
+        function drawRequired({hand,tag}){
+            const entries=hand.flatMap((u,i)=>u?[{u,i}]:[])
+                .sort((a,b)=>(a.u.handSlot<0?4:a.u.handSlot)-(b.u.handSlot<0?4:b.u.handSlot));
+            const availableIds=new Set(entries.map(({u})=>u.id));
+            for(const id of mustInclude)if(!availableIds.has(id))mustInclude.delete(id);
+            const placed=new Set(pins.filter(Boolean).map(pin=>pin.id));
+            const occupied=new Set([...placed,...mustInclude]);
+            const count=state.board.filter(c=>!c).length;
+            const labels=entries.filter(({u})=>mustInclude.has(u.id)).map(({i})=>tag(i));
+            $('#requiredSummary').textContent=t('Must Include','必須キャラ')+(labels.length?' · '+labels.join(', '):'');
+            $('#clearRequired').hidden=!mustInclude.size;
+            const list=$('#requiredUnits');
+            list.innerHTML=entries.map(({u,i})=>{
+                const checked=mustInclude.has(u.id);
+                const disabled=!occupied.has(u.id)&&occupied.size>=Math.min(count,4);
+                return `<label><input type="checkbox" data-required="${esc(u.id)}" ${checked?'checked':''} ${disabled?'disabled':''}>
+                    <span><b>${tag(i)}</b> ${esc(displayName(u))}
+                    <small>${esc(u.hiragana)}${placed.has(u.id)?t(' · Placed',' · 配置済み'):''}</small></span></label>`;
+            }).join('');
+            $('#requiredHint').textContent=!entries.length?t('Pick units in A–D or choose Full deck.','手札を選ぶか全デッキに切り替えてください。'):
+                occupied.size>count?t('Too many units for the board. Clear a selection or undo a placement.','必須キャラが空きマスより多いため、選択か配置を解除してください。'):
+                t('Every move must play all checked units. Placed units already count.','選んだキャラを全員使う候補を検索します。配置済みのキャラも含みます。');
+        }
+        $('#requiredUnits').onchange=e=>{
+            const {checked,dataset:{required:id}}=e.target;
+            if(checked)mustInclude.add(id);else mustInclude.delete(id);
+            change($('#moves').hasChildNodes());
+        };
+        go('clearRequired',()=>{mustInclude.clear();change($('#moves').hasChildNodes())});
         function drawTrial(){
             const box=$('#trial');
             let view=battleUnits(pins);
@@ -210,6 +245,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 view=battleUnits(pins);
             }
             const {hand,tag,ex}=view;
+            drawRequired(view);
             renderHand();
             all('#quickBoard input').forEach((cell,i)=>{
                 cell.placeholder=pins[i]?.observed?pins[i].c:'·';
@@ -269,12 +305,15 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             if(pins[p])go('removePin',()=>place(p,null));
             const grid=picker.querySelector('.trial-units');
             const alphabet=free.letters?trialLetters():[];
+            const needed=[...mustInclude].filter(id=>!used.has(id));
+            const requiredOnly=needed.length>=openings-used.size;
             const choices=hand.flatMap((u,i)=>{
+                if(requiredOnly&&!mustInclude.has(u?.id))return [];
                 if(!u||used.has(u.id))return [];
                 const plays=BattleEngine.plays(u,state.tiles[p],free,alphabet);
                 return plays.length?[{u,i,plays}]:[];
             }).sort((a,b)=>Number(a.u.handSlot<0)-Number(b.u.handSlot<0));
-            grid.innerHTML=choices.map(({u,i,plays})=>`<button data-trial-unit="${i}" aria-pressed="false"><b>${tag(i)}</b> ${esc(u.name)}
+            grid.innerHTML=choices.map(({u,i,plays})=>`<button data-trial-unit="${i}" aria-pressed="false"><b>${tag(i)}${mustInclude.has(u.id)?' ✓':''}</b> ${esc(u.name)}
                 <small>${esc(plays.filter(x=>x.kind!=='letters').map(x=>x.c).join(''))}${plays.some(x=>x.kind)?' ★ EX':''}</small></button>`).join('')||
                 `<small>${t('No available unit. Check your hand and guards.','手札とギミックを確認してください。')}</small>`;
             const buttons=all('[data-trial-unit]');
@@ -367,7 +406,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 change();
             });
             go('resetEX',()=>{state.exSpent=[];state.exTurn='';state.exUsed=false;resetTrial();change()});
-            go('nextTurn',()=>{resetTrial();state.exUsed=false;state.exTurn='';state.searchPick='';change()});
+            go('nextTurn',()=>{mustInclude.clear();resetTrial();state.exUsed=false;state.exTurn='';state.searchPick='';change()});
             all('[data-provider]').forEach(el=>el.onchange=()=>{
                 const key=el.dataset.provider;
                 state.exOff=state.exOff.filter(k=>k!==key);
@@ -438,7 +477,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 }
             };
         });
-        go('resetBoard',()=>{state.tiles.fill('');state.board.fill('');state.weakness='';change();battle()});
+        go('resetBoard',()=>{mustInclude.clear();state.tiles.fill('');state.board.fill('');state.weakness='';change();battle()});
         go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,ids)=>{
             resetTrial();
             if(ids)state.hand=ids;
@@ -551,7 +590,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             change();
         }
         go('handOnly',()=>mode(false));go('deckMode',()=>mode(true));
-        go('clearHand',()=>{resetTrial();state.hand.fill('');state.searchPick='';change()});
+        go('clearHand',()=>{mustInclude.clear();resetTrial();state.hand.fill('');state.searchPick='';change()});
         go('solve',()=>runTrial(false));
         renderHand();mode(state.fullDeck);
     }
@@ -606,11 +645,13 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         const count=state.board.filter(x=>!x).length;
         const hint=msg=>{out.innerHTML='<p class="panel">'+esc(msg)+'</p>'};
         if(count<1||count>4) return hint(t('Leave one to four blank tiles.','空きマスは1〜4個です。'));
+        if(new Set([...mustInclude,...pins.filter(Boolean).map(pin=>pin.id)]).size>count)
+            return hint(t('Too many required and placed units. Clear a selection or undo a tile.','必須キャラと配置済みキャラが多すぎます。選択か配置を解除してください。'));
         if(hand.filter(u=>u&&!u.searchOnly).length<count) return hint(full?t('Add more units in Deck.','デッキにキャラを追加してください。'):t('Choose one hand unit for each empty tile.','空きマスの数だけ手札を選択してください。'));
         const run=++revision;
         $('#solve').dataset.busy='yes';$('#solve').textContent=t('Stop','停止');
         hint(t('Checking placements…','計算中…'));
-        const moves=await BattleEngine.solve({...state,hand,ex,pins,find,map,cancel:()=>revision!==run});
+        const moves=await BattleEngine.solve({...state,hand,ex,pins,mustInclude,find,map,cancel:()=>revision!==run});
         if(revision!==run) return;
         delete $('#solve').dataset.busy;$('#solve').textContent=t('Find moves','候補を検索');
         if(!auto&&out.getBoundingClientRect().top>window.innerHeight*.58)out.scrollIntoView({block:'start'});
@@ -620,7 +661,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             <p class="hint">${t('One-tile word extensions, ignoring hand and guards.','手札やギミックを考慮せず、1文字で作れることば。')}</p>
             ${suggestions.map(x=>`<p>${x.pos+1} · <b>${esc(x.char)}</b>　${esc(x.words.map(w=>w.word).join(' / '))}</p>`).join('')||t('Try adding another fixed tile.','固定文字を追加してください。')}</details>`;
         if(!moves.length) {
-            hint(pins.some(Boolean)?t('No complete move with these placements. Try another letter or undo a tile.','この配置では候補がありません。文字を変更するか、戻してください。'):t('No matching move. Check the hand and tile requirements.','候補なし。手札とギミックを確認してください。'));
+            hint(mustInclude.size?t('No matching move uses every required unit. Check Must Include, placements and guards.','必須キャラを全員使える候補がありません。選択・配置・ギミックを確認してください。'):pins.some(Boolean)?t('No complete move with these placements. Try another letter or undo a tile.','この配置では候補がありません。文字を変更するか、戻してください。'):t('No matching move. Check the hand and tile requirements.','候補なし。手札とギミックを確認してください。'));
             out.insertAdjacentHTML('beforeend',guide);return;
         }
         function exNote(use,slots,holes,text){
@@ -647,7 +688,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             const themes=BattleEngine.themesAt(words,p,map);
             const bonus=unit.comboBonus&&words.some(w=>w.start<=p&&p<=w.end)?unit.comboBonus:0;
             return `<p class="played"><b class="source ${held?'held':'reserve'}">${unit.handSlot===SCANNED?t('Board','盤面'):held?t('Hand','手札'):t('Deck','デッキ')} ${tag(id)}</b>
-                <strong>${esc(text[p])}</strong> · ${esc(unit.name)} ${bonus?`<b class="tags">+${bonus} ${t('combo','コンボ')}</b>`:''}
+                <strong>${esc(text[p])}</strong> · ${esc(unit.name)} ${mustInclude.has(unit.id)?'<b class="requiredMark">✓ '+t('Required','必須')+'</b>':''} ${bonus?`<b class="tags">+${bonus} ${t('combo','コンボ')}</b>`:''}
                 <small>${esc(triggers[j]?'✓ '+triggers[j]:triggers[j]===null?'? '+skills(unit):t('No Sugowaza','発動なし'))}</small>
                 <small class="unit-themes">${t('Themes','テーマ')} · ${esc(themes.join(' · ')||'—')}</small></p>`;
         }).join('')}

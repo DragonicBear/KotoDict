@@ -148,7 +148,7 @@ const BattleEngine = (() => {
     }
     // Search each distinct spelling once. Then match the kana to unique cards.
     // This avoids re-running dictionary lookup for interchangeable deck members.
-    async function solve({board,hand,tiles=[],rank,weakness,find,map,ex={},pins=[],cancel=()=>false}){
+    async function solve({board,hand,tiles=[],rank,weakness,find,map,ex={},pins=[],mustInclude=[],cancel=()=>false}){
         const holes=board.flatMap((x,i)=>x?[]:[i]);
         if(!holes.length||holes.length>4||tiles.some((g,i)=>g&&!options(board[i]).includes(g)))return [];
         // Keep pinned tiles as plays so their words, abilities and EX cost count.
@@ -157,6 +157,16 @@ const BattleEngine = (() => {
             if(!pin)continue;
             if(!holes.includes(p)||reserved.has(pin.id))return [];
             reserved.add(pin.id);
+        }
+        // Reserve enough plays for every required ID, including already pinned units.
+        const requiredIds=new Set([...mustInclude,...reserved]);
+        const optional=holes.length-requiredIds.size;
+        if(optional<0)return [];
+        let requiredMask=0;
+        for(const id of requiredIds){
+            const index=hand.findIndex(u=>u&&u.id===id);
+            if(index<0)return [];
+            requiredMask|=1<<index;
         }
         const inHand=hand.map(u=>Number(u?.handSlot>=0));
         const bonus=hand.map(u=>u?.comboBonus||0);
@@ -172,6 +182,7 @@ const BattleEngine = (() => {
             }
             hand.forEach((u,id)=>{
                 const pin=pins[p];
+                if(!optional&&!(requiredMask&(1<<id)))return;
                 if(!u||(pin?pin.id!==u.id:reserved.has(u.id)))return;
                 // A confirmed screenshot records the resulting kana, even after Copy or Change.
                 if(pin?.observed){add(pin.c,id,null);return}
@@ -241,14 +252,16 @@ const BattleEngine = (() => {
             });
             if(pool.some(row=>!row.length))return;
             let best;
-            function assign(i,mask,fromHand,combo,use){
+            function assign(i,mask,fromHand,combo,use,free){
                 if(best&&fromHand+holes.length-i<best.score.fromHand)return;
                 if(i<holes.length){
                     for(const {id,kind} of pool[i]){
                         if((mask&(1<<id))||(use&&kind))continue;
+                        const cost=requiredMask&(1<<id)?0:1;
+                        if(cost>free)continue;
                         assigned[i]=id;
                         assign(i+1,mask|(1<<id),fromHand+inHand[id],combo+(participating[i]?bonus[id]:0),
-                            kind?{kind,pos:holes[i]}:use);
+                            kind?{kind,pos:holes[i]}:use,free-cost);
                     }
                     return;
                 }
@@ -278,7 +291,7 @@ const BattleEngine = (() => {
                 if(!best||compare({score,ex:use},best)<0)
                     best={ex:use,text:cells.join(''),words:words.slice(),skills:skills.slice(),score,slots:assigned.slice(),holes,hits};
             }
-            assign(0,0,0,base,null);
+            assign(0,0,0,base,null,optional);
             if(best)results.push(best);
             if(results.length>45){results.sort(compare);results.length=15;cutoff=results[14]}
         }

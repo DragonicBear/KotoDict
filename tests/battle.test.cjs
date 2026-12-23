@@ -225,3 +225,29 @@ test('equal combos prefer the longest word with all Sugowaza active',async()=>{
     assert.equal((await run('combo','2文字以上','鳥'))[0].score.longest,4);
     assert.equal((await run('overall','2文字以上','鳥'))[0].score.longest,2);
 });
+
+test('Must Include selects the exact card before choosing the best assignment for a spelling',async()=>{
+    const hand=[{...unit,id:'held',handSlot:0,comboBonus:5},null,null,null,{...unit,id:'reserve'}];
+    const moves=await solve({...opts,hand,mustInclude:['reserve']});
+    assert.ok(moves.length);
+    assert.ok(moves.every(m=>m.slots[0]===4));
+    assert.deepEqual(await solve({...opts,hand,mustInclude:['missing']}),[]);
+    assert.deepEqual(await solve({...opts,hand,mustInclude:['reserve','held']}),[]);
+});
+test('Must Include allows any tile, counts pins once and preserves guards and EX limits',async()=>{
+    const board=['','い','','い','み','み','み'];
+    const hand=[{id:'a',hiragana:'あ',handSlot:0},{id:'b',hiragana:'か',handSlot:1},
+        {id:'c',hiragana:'あ',handSlot:2},{id:'d',hiragana:'か',handSlot:3}];
+    const run=extra=>solve({...opts,board,hand,mustInclude:['c','d'],...extra});
+    const moves=await run({});
+    assert.ok(moves.length);
+    assert.ok(moves.every(m=>m.slots.includes(2)&&m.slots.includes(3)));
+    const pins=[{id:'c',c:'あ'}];
+    assert.deepEqual((await run({pins}))[0].slots,[2,3]);
+    assert.deepEqual(await run({pins:[{id:'a',c:'あ'}]}),[]);
+    assert.deepEqual(await run({tiles:['copy']}),[]);
+    assert.ok((await run({tiles:['copy'],ex:{guard:true}})).length);
+    assert.deepEqual(await run({tiles:['copy','','change'],ex:{guard:true}}),[]);
+    const partial=await run({mustInclude:['d']});
+    assert.ok(partial.length&&partial.every(m=>m.slots.includes(3)));
+});

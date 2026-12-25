@@ -7,13 +7,17 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     const saved=key=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
     const state=Object.assign({
         board:Array(7).fill(''),tiles:Array(7).fill(''),quest:0,fullDeck:false,hand:Array(4).fill(''),
-        rank:'overall',weakness:'',owned:[],presets:[],squad:[],decks:[],activeDeck:-1,lang:'en',auto:false,haptic:true,disabled:{},blessed:[],comboBlessed:[],forms:{},manualCombo:{},raid:false,exUsed:false,exTurn:'',exSpent:[],exOff:[],searchPick:''
+        rank:'overall',weakness:'',owned:[],presets:[],squad:[],decks:[],activeDeck:-1,lang:'en',auto:false,haptic:true,disabled:{},blessed:[],comboBlessed:[],forms:{},manualCombo:{},passiveModes:{},raid:false,exUsed:false,exTurn:'',exSpent:[],exOff:[],searchPick:''
     },saved('kd-battle-1')||{});
     delete state.played;
     state.presets=QuestBoards.migrate(state.presets);
     Object.assign(state,QuestBoards.snapshot(state));
     if(!state.presets[state.quest])state.quest=0;
     const save=()=>{
+        // Passive settings belong to the current roster, unlike account unlocks.
+        for(const id of Object.keys(state.passiveModes)){
+            if(!state.squad.includes(id))delete state.passiveModes[id];
+        }
         try { localStorage.setItem('kd-battle-1',JSON.stringify(state)); }
         catch { $('#storage').hidden=false; }
     };
@@ -774,19 +778,31 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     }
 
     function passive(u){
-        return u.passiveCombo?DeckTools.passiveBonus(u,roster(),state.raid):0;
+        return u.passiveCombo?DeckTools.passiveBonus(u,roster(),state.raid,state.passiveModes[u.id]):0;
     }
     function comboBonus(u){
         const bonus=u.blessingCombo===null?state.manualCombo[baseId(u.id)]:
             state.comboBlessed.includes(baseId(u.id))?u.blessingCombo:0;
         return passive(u)+(bonus||0);
     }
-    function comboControls(u){
+    function comboControls(u,inDeck=false){
         let html='';
         if(u.passiveCombo){
-            const enabled=passive(u);
-            html+=`<p class="tags">${t('Passive','とくせい')} · +${u.passiveCombo} ${t('combo','コンボ')}
-                ${enabled?'':t('· inactive','・未発動')}</p>`;
+            const label=t('Passive combo','とくせいコンボ');
+            if(inDeck){
+                const auto=DeckTools.passiveBonus(u,roster(),state.raid);
+                const modes={auto:t('Auto','自動')+' · +'+auto,on:t('On','有効')+' · +'+u.passiveCombo,off:t('Off','無効')+' · +0'};
+                html+=`<label>${label}<select class="passive-mode">${options(modes,state.passiveModes[u.id]||'auto')}</select></label>`;
+                for(const line of u.traits||[]){
+                    const group=line.match(/デッキ内に「([^」]+)」がいる時、コンボ[＋+]/)?.[1];
+                    if(!group)continue;
+                    const partner=roster().find(other=>other.id!==u.id&&other.group_jp?.includes(group));
+                    html+=`<small class="passive-condition">${t('Auto','自動')} · ${esc(group)} · ${partner?esc(displayName(partner)):t('Needs another group member','同グループの仲間が必要です')}</small>`;
+                }
+                if(DeckTools.raidCombo(u))html+=`<small>${t('Auto follows the raid setting in Battle.','自動はバトルの大討伐設定に従います。')}</small>`;
+            }else{
+                html+=`<p class="tags">${label} +${u.passiveCombo} · ${t('Current deck','現在のデッキ')} +${passive(u)}</p>`;
+            }
         }
         if(u.blessingCombo===null){
             html+=`<label>${t('Blessing bonus · enter the unlocked value from the game','祝福コンボ・解放済みの値を入力')}
@@ -815,10 +831,11 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
     function bonusLabel(u){
         const active=comboBonus(u);
         if(active)return '+'+active+t(' combo','コンボ');
+        if(u.passiveCombo&&state.passiveModes[u.id]==='off')return t('Passive off','とくせい無効');
         if(DeckTools.raidCombo(u))return t('Raid +','大討伐＋')+u.passiveCombo;
         if(u.blessingCombo===null)return t('Blessing +?','祝福＋？');
         if(u.blessingCombo)return t('Blessing +','祝福＋')+u.blessingCombo;
-        return u.passiveCombo?t('Conditional +','条件付き＋')+u.passiveCombo:'';
+        return u.passiveCombo?t('Auto · +0','自動 · +0'):'';
     }
     function abilities(u){
         return u.traits?.length?`<details><summary>${t('Passive abilities','とくせい')}</summary>
@@ -835,7 +852,8 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         const team=roster();
         const active=state.decks[state.activeDeck];
         const summary=DeckTools.exSummary(team);
-        const dirty=JSON.stringify(state.squad)!==JSON.stringify(active?.ids||[]);
+        const dirty=()=>JSON.stringify(state.squad)!==JSON.stringify(active?.ids||[])||
+            state.squad.some(id=>state.passiveModes[id]!==active?.passiveModes?.[id]);
         content.innerHTML=`<section class="panel">
           <div class="row spread"><h2>${t('Deck presets','デッキプリセット')}</h2><button id="newDeck">${t('New','新規')}</button></div>
           <div class="row"><select aria-label="Deck preset" class="grow" id="selectDeck">${option('',t('Choose preset','デッキ選択'))}${state.decks.map((x,i)=>option(i,x.name,state.activeDeck)).join('')}</select>
@@ -868,7 +886,10 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             section.scrollIntoView({block:'start'});
         });
         const notice=$('#deckNotice'),select=$('#selectDeck'),title=$('#presetTitle');
-        notice.textContent=(active?active.name:t('New deck','新規デッキ'))+(dirty?t(' · Unsaved changes',' · 未保存'):'');
+        function updateNotice(){
+            notice.textContent=(active?active.name:t('New deck','新規デッキ'))+(dirty()?t(' · Unsaved changes',' · 未保存'):'');
+        }
+        updateNotice();
         select.onchange=()=>{
             $('#loadPreset').disabled=select.value==='';
             $('#removePreset').disabled=select.value==='';
@@ -889,10 +910,11 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             const apply=()=>{
                 state.activeDeck=i;
                 state.squad=preset?preset.ids.slice():[];
+                state.passiveModes={...preset?.passiveModes};
                 loadForms(state.squad);
                 save();deckPage();
             };
-            if(dirty)ask(t('Discard unsaved roster changes?','未保存の編成変更を破棄しますか？'),apply);
+            if(dirty())ask(t('Discard unsaved deck changes?','未保存の編成変更を破棄しますか？'),apply);
             else apply();
         }
         go('newDeck',()=>load(-1));
@@ -907,7 +929,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             });
         });
         function storeDeck(replace){
-            const next=DeckTools.savePreset(state.decks,title.value,state.squad,replace);
+            const next=DeckTools.savePreset(state.decks,title.value,state.squad,replace,state.passiveModes);
             if(!next){
                 notice.textContent=state.squad.length?t('Enter a unique deck name.','別のデッキ名を入力してください。'):t('Add a unit first.','キャラを追加してください。');
                 return;
@@ -1020,11 +1042,18 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             all('[data-member]').forEach(x=>x.setAttribute('aria-pressed',open&&x===b));
             if(!open){box.replaceChildren();return}
             box.innerHTML=`<h3>${esc(u.fullName||u.name)}</h3>${switchControl(u)}<p>${esc(u.gimmick_en.map(g=>types[g]).join(' · '))}</p>
-             ${comboControls(u)}${abilities(u)}${i?leaderInfo(u,true):''}
+             ${comboControls(u,true)}${abilities(u)}${i?leaderInfo(u,true):''}
              <div class="row"><button id="promote" ${i?'':'disabled'}>${t('Set leader','リーダーにする')}</button>
              <button id="dropMember">${t('Remove','外す')}</button></div>`;
             bindSwitch(box,u,()=>{deckPage();all('[data-member]')[i].click()});
-            bindCombo(box,u,()=>b.querySelector('.bonus').textContent=bonusLabel(u));
+            const refreshBonus=()=>b.querySelector('.bonus').textContent=bonusLabel(u);
+            const mode=box.querySelector('.passive-mode');
+            if(mode)mode.onchange=()=>{
+                if(mode.value==='auto')delete state.passiveModes[u.id];
+                else state.passiveModes[u.id]=mode.value;
+                save();refreshBonus();updateNotice();
+            };
+            bindCombo(box,u,refreshBonus);
             box.scrollIntoView({block:'nearest'});
             const remove=()=>{state.squad=state.squad.filter(id=>id!==u.id)};
             go('promote',()=>{remove();state.squad.unshift(u.id);save();deckPage()});
@@ -1305,7 +1334,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         <section class="panel"><h2>${t('How moves are ranked','候補の計算方法')}</h2>
         <p>${t('Balanced = combos + twice the number of Sugowaza and weakness matches + covered gimmick tiles. This is a planning score, not damage.','総合点＝コンボ数＋（すごわざ数＋弱点語数）×2＋ギミック対応マス数。ダメージ予測ではありません。')}</p>
         <p>${t('For equal combos, moves that trigger every played unit’s Sugowaza get priority, then the longest word wins. Balanced compares the total score first.','同じコンボ数なら、配置した全員がすごわざを発動できる候補を優先し、最長のことばが長い順に表示します。総合では総合点を先に比較します。')}</p>
-        <p>${t('Each unit in a word adds its passive and enabled blessing combos once. Check conditional traits in game. Enemy effects and turn order are not simulated.','ことばに参加したキャラごとにとくせいと解放済みの祝福の追加コンボを1回加算。条件付き効果はゲーム内で確認してください。敵の効果・手番は未判定です。')}</p>
+        <p>${t('Each unit in a word adds its passive and enabled blessing combos once. Set passive combos in Deck. Auto checks group teammates and raid mode. Enemy effects and turn order are not simulated.','ことばに参加したキャラごとにとくせいと解放済みの祝福の追加コンボを1回加算。デッキでとくせいコンボを設定できます。自動では同グループの仲間と大討伐設定を確認します。敵の効果・手番は未判定です。')}</p>
         <small>KotoDict · Kotodaman DB (kotodaman-db.com)</small></section>`;
         portraits.mount($('#portraitPanel'));
         for(const lang of ['en','ja'])go(lang,()=>{state.lang=lang;save();location.reload()});

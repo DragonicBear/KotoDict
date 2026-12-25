@@ -43,3 +43,23 @@ test('raid-only combo is opt-in',()=>{
     assert.equal(passiveBonus(unit,[]),0);
     assert.equal(passiveBonus(unit,[],true),1);
 });
+
+test('a group passive needs another member unless the deck overrides it',()=>{
+    const {passiveBonus}=require('../ios/decks');
+    const card={id:'1725',group_jp:['月の夢'],passiveCombo:2,traits:['(3) デッキ内に「月の夢」がいる時、コンボ＋2']};
+    const team=[{...card},{id:'1712',group_jp:['月の夢']}];
+    assert.equal(passiveBonus(card,[team[0]]),0);
+    assert.equal(passiveBonus(card,team),2);
+    assert.equal(passiveBonus(card,team,false,'off'),0);
+    assert.equal(passiveBonus(card,[team[0]],false,'on'),2);
+    assert.equal(passiveBonus(card,team,false,'auto'),2);
+});
+test('passive overrides are independently saved per preset for current units only',()=>{
+    const modes={a:'on',b:'off',c:'off'};
+    const first=savePreset([],'First',['a','b'],-1,modes);
+    modes.a='off';
+    const second=savePreset(first,'Second',['a'],-1,modes);
+    assert.deepEqual(second[0].passiveModes,{a:'on',b:'off'});
+    assert.deepEqual(second[1].passiveModes,{a:'off'});
+    assert.equal(savePreset(second,'Second',['a'],1,{})[1].passiveModes,undefined);
+});

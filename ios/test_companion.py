@@ -727,5 +727,47 @@ with sync_playwright() as p:
     assert 'Must Include · A' in a.inner_text('#requiredSummary')
     assert a.locator('#quickBoard .mine').count()==2
     assert 'ソフィスト' in a.inner_text('#trial') and 'シンジツ' in a.inner_text('#trial')
+    # A unit cannot satisfy its own group passive. Overrides belong to the preset.
+    a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({
+        board:['','い','し','よ','う','か','い'],hand:['1725','','',''],squad:['1725'],
+        activeDeck:0,decks:[{name:'Solo',ids:['1725']},{name:'Pair',ids:['1725','1712']}]
+    }))""")
+    a.reload()
+    tab('deck')
+    a.click('[data-member="0"]')
+    mode='#memberControls .passive-mode'
+    assert a.input_value(mode)=='auto'
+    assert 'Needs another group member' in a.inner_text('.passive-condition')
+    assert 'Auto · +0' in a.inner_text('[data-member="0"]')
+    a.select_option(mode,'on')
+    assert '+2 combo' in a.inner_text('[data-member="0"]')
+    assert 'Unsaved changes' in a.inner_text('#deckNotice')
+    a.click('#updatePreset')
+    def battle_bonus():
+        tab('battle')
+        a.click('#solve')
+        a.locator('#moves article summary').first.click()
+        return a.locator('.origin').first.inner_text()
+    assert '+ 2 bonus' in battle_bonus()
+    tab('deck')
+    a.select_option('#selectDeck','1')
+    a.click('#loadPreset')
+    a.click('[data-member="0"]')
+    assert a.input_value(mode)=='auto'
+    assert '+2 combo' in a.inner_text('[data-member="0"]')
+    assert 'リンフニール' in a.inner_text('.passive-condition')
+    a.select_option(mode,'off')
+    assert 'Passive off' in a.inner_text('[data-member="0"]')
+    a.click('#updatePreset')
+    a.reload()
+    assert '+ 0 bonus' in battle_bonus()
+    tab('deck')
+    a.select_option('#selectDeck','0')
+    a.click('#loadPreset')
+    a.click('[data-member="0"]')
+    assert a.input_value(mode)=='on'
+    a.select_option(mode,'auto')
+    assert 'Auto · +0' in a.inner_text('[data-member="0"]')
+    no_overflow()
     assert not errors,errors
     print('Battle, profile, preset, OCR bridge, theme, localization, and responsive checks passed')

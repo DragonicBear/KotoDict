@@ -1,9 +1,5 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-In **Deck**, tap a unit with a passive combo bonus and choose **Auto**, **On** or **Off** under **Passive combo**.
+In **Battle → Scan screenshot**, the guides now use opposite sides of visible tile rims to align the board, even with decorations covering several tiles. When too few rims are visible, the board and hand guides start at the positions measured from the reference screenshot.
 
-- **Auto** checks the current lineup and raid setting. For group conditions, the unit needs another teammate in the named group.
-- **On** counts the full listed passive bonus regardless of conditions.
-- **Off** excludes the passive bonus. Unlocked blessing bonuses are independent.
-
-Battle uses your choice immediately. Use **Update active** or **Save as new** to keep different choices for each preset. Existing presets start in Auto.
+The scanner now checks the original size and position of **よ** and **ょ** before suggesting a board letter. You can still adjust the guides and edit any tile before applying the scan.

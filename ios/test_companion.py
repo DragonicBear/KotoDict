@@ -112,6 +112,34 @@ with sync_playwright() as p:
     screen=Image.new('RGB',(591,1280),'#19354d')
     draw=ImageDraw.Draw(screen)
     font=ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',46)
+    # Two unobstructed rims in a decorated row, then no visible rims.
+    # Vision can report either case after the isolated letters are resized.
+    for row,vision in [(618,''),(648,'よよよ'),(618,'ょょょ')]:
+        sample=Image.new('RGB',(591,1280),'#902925')
+        ink=ImageDraw.Draw(sample)
+        ink.rectangle((4,690,587,712),fill='white')
+        ink.rectangle((3,row-32,588,row+37),fill='#352440')
+        for i,c in enumerate('  しょ けよ'):
+            x=round(295.5+(i-3)*81.2)
+            rim='white' if i in (1,6) and vision!='ょょょ' else '#583452'
+            ink.ellipse((x-34,row-34,x+34,row+34),fill='#aaaab2' if c!=' ' else '#242426',outline=rim,width=3)
+            if i in (2,5):
+                ink.ellipse((x+10,row-57,x+46,row-21),fill='#c454cd',outline='white',width=3)
+            ink.text((x,row-4),c,anchor='mm',font=font,fill='#0a1946',stroke_width=2,stroke_fill='white')
+        buf=BytesIO()
+        sample.save(buf,format='JPEG',quality=85)
+        a.evaluate('v=>{window.webkit.messageHandlers.readCell.postMessage=async()=>v}',vision)
+        a.set_input_files('#scanner input[type=file]',{'name':'board.jpg','mimeType':'image/jpeg','buffer':buf.getvalue()})
+        a.wait_for_selector('#recognize')
+        a.wait_for_selector('#applyScan',state='detached')
+        pitch=591*float(a.input_value('#crop-width'))/700
+        centre=(1280-pitch)*float(a.input_value('#crop-y'))/100+pitch/2
+        assert abs(centre-row)<1.5 and abs(pitch-81.2)<.8,(centre,pitch)
+        a.click('#recognize')
+        a.wait_for_selector('#applyScan')
+        observed=a.locator('#review .seven input').evaluate_all('els=>els.map(el=>el.value)')
+        assert observed[3]=='ょ' and observed[6]=='よ',observed
+    a.evaluate("window.webkit.messageHandlers.readCell.postMessage=async()=>''")
     for i,c in enumerate('しん    し'):
         x=52+81*i
         draw.ellipse((x-34,584,x+34,652),fill='#aaaab2' if c!=' ' else '#242426',outline='white',width=3)

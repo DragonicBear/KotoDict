@@ -52,12 +52,15 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             const img=new Image();img.src=url;await img.decode();
             image=img;
             const fit=TileReader.locate(img);
-            $('#crop-width').value=fit?.width||96;
-            // Move only the board down two pixels at the 591px reference width.
-            const pitch=img.width*(fit?.width||96)/700;
-            $('#crop-y').value=(fit?.y??48)+100*(2*img.width/591)/Math.max(1,img.height-pitch);
+            // Reference layout: 81.2px pitch, centres at y=618 and 1014
+            // on a 591×1280 screenshot. The row slider measures crop top.
+            const width=fit?.width??96.2,pitch=img.width*width/700;
+            const travel=Math.max(1,img.height-pitch);
+            const row=fit?fit.y/100*travel+pitch/2:img.height*618/1280;
+            $('#crop-width').value=width;
+            $('#crop-y').value=100*(row-pitch/2)/travel;
             $('#crop-x').value=50;
-            if($('#handY'))$('#handY').value=fit?fit.y*(1-fit.width*img.width/700/img.height)+(fit.width/14+67)*img.width/img.height:79;
+            if($('#handY'))$('#handY').value=100*(fit?row+396*img.width/591:img.height*1014/1280)/img.height;
             $('#crop').hidden=false;draw();
         }catch{status.textContent=t('Choose another image.','別の画像を選択してください。')}
         finally{URL.revokeObjectURL(url)}
@@ -88,7 +91,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 crop.drawImage(image,left+i*size,top,size,size,0,0,cell.width,cell.height);
                 const element=HandVision.element(crop,true);
                 elements.push(element);
-                const result=await TileReader.read(TileReader.extract(crop,!!element));
+                const result=await TileReader.read(TileReader.extract(crop,!!element),true);
                 if(current!==run||!box.isConnected)return;
                 values.push(result);
             }

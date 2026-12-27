@@ -14,27 +14,35 @@ const TileReader=(()=>{
             const p=4*(Math.round(y)*w+Math.round(x));
             return (data[p]+data[p+1]+data[p+2])/3;
         };
-        // Fit a common radius to seven bright rims.
-        const rays=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
+        // Pair opposite edges. A horizontal banner or a single bright hazard
+        // should not outweigh the few exposed circular rims on a busy board.
+        const rays=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
         let best={score:0};
         for(let width=90;width<=100;width++){
             const pitch=w*width/700;
-            for(let cy=Math.ceil(h*.28);cy<=h*.70;cy+=2){
+            for(let cy=Math.ceil(h*.28);cy<=h*.70;cy++){
                 for(const fraction of [.39,.405,.42,.435]){
-                    let score=0;
+                    let score=0,rims=0;
                     for(let i=-3;i<=3;i++){
                         const cx=w/2+i*pitch;
+                        let support=0;
                         for(const [x,y] of rays){
-                            const edge=light(cx+x*pitch*fraction,cy+y*pitch*fraction);
-                            const outside=light(cx+x*pitch*.47,cy+y*pitch*.47);
-                            score+=Math.max(0,edge-150)*.5+Math.max(0,edge-outside);
+                            const dx=x*pitch,dy=y*pitch;
+                            const edge=Math.min(light(cx+dx*fraction,cy+dy*fraction),
+                                                light(cx-dx*fraction,cy-dy*fraction));
+                            if(edge<155)continue;
+                            const outside=Math.max(light(cx+dx*.47,cy+dy*.47),
+                                                   light(cx-dx*.47,cy-dy*.47));
+                            support+=Math.max(0,Math.min(120,edge-outside));
                         }
+                        if(support>350)rims++;
+                        score+=support;
                     }
-                    if(score>best.score)best={width,y:100*(cy-pitch/2)/(h-pitch),score};
+                    if(rims>=2&&score>best.score)best={width,y:100*(cy+.5-pitch/2)/(h-pitch),score};
                 }
             }
         }
-        return best.score>7500?best:null;
+        return best.score?best:null;
     }
     function shape(mask){
         let l=side,r=0,t=side,b=0,n=0;
@@ -99,7 +107,7 @@ const TileReader=(()=>{
         }
         return shape(navy)||(pale>800?shape(black):null);
     }
-    async function read(s){
+    async function read(s,board=false){
         if(!s)return '';
         const {letter,score}=match(s);
         const backup=score>.53?letter:'';
@@ -115,8 +123,15 @@ const TileReader=(()=>{
         for(let i=0;i<3;i++)ctx.drawImage(tile,s.l,s.t,s.w,s.h,96+160*i-s.w*k/2,96-s.h*k/2,s.w*k,s.h*k);
         const chars=[...await vision(row)];
         const consensus=chars.find(c=>chars.filter(x=>x===c).length>=2);
-        if(consensus)return consensus;
-        return score>.73||chars.length!==1?backup:chars[0];
+        const result=consensus||(score>.73||chars.length!==1?backup:chars[0]);
+        // Both recognizers scale away the size distinction. On the board
+        // ょ is about 30px tall per 81px pitch, よ about 38px. Borderline
+        // small letters are inset from the top and shifted to the right.
+        if(board&&(result==='よ'||result==='ょ')){
+            const inset=s.t>=side*.32&&s.l+s.w/2>side*.53;
+            return s.h<=side*(inset ? .45 : .42)?'ょ':'よ';
+        }
+        return result;
     }
     async function vision(row){
         try{

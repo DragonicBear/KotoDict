@@ -51,7 +51,10 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
         try{
             const img=new Image();img.src=url;await img.decode();
             image=img;
-            const fit=TileReader.locate(img);
+            // Full-screen 19.5:9 captures have fixed geometry. A bright
+            // damage banner can outscore even several real tile rims.
+            const fullScreen=Math.abs(img.height/img.width-19.5/9)<.015;
+            const fit=fullScreen?null:TileReader.locate(img);
             // Reference layout: 81.2px pitch, centres at y=618 and 1014
             // on a 591×1280 screenshot. The row slider measures crop top.
             const width=fit?.width??96.2,pitch=img.width*width/700;

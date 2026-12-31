@@ -114,8 +114,9 @@ with sync_playwright() as p:
     font=ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',46)
     # Two unobstructed rims in a decorated row, then no visible rims.
     # Vision can report either case after the isolated letters are resized.
-    for row,vision in [(618,''),(648,'よよよ'),(618,'ょょょ')]:
-        sample=Image.new('RGB',(591,1280),'#902925')
+    # Use a nonstandard crop to exercise rim detection on a shifted row.
+    for height,row,vision in [(1280,618,''),(1200,648,'よよよ'),(1280,618,'ょょょ')]:
+        sample=Image.new('RGB',(591,height),'#902925')
         ink=ImageDraw.Draw(sample)
         ink.rectangle((4,690,587,712),fill='white')
         ink.rectangle((3,row-32,588,row+37),fill='#352440')
@@ -133,7 +134,7 @@ with sync_playwright() as p:
         a.wait_for_selector('#recognize')
         a.wait_for_selector('#applyScan',state='detached')
         pitch=591*float(a.input_value('#crop-width'))/700
-        centre=(1280-pitch)*float(a.input_value('#crop-y'))/100+pitch/2
+        centre=(height-pitch)*float(a.input_value('#crop-y'))/100+pitch/2
         assert abs(centre-row)<1.5 and abs(pitch-81.2)<.8,(centre,pitch)
         a.click('#recognize')
         a.wait_for_selector('#applyScan')
@@ -687,7 +688,26 @@ with sync_playwright() as p:
         return canvas.toDataURL('image/jpeg',.89).split(',')[1]
     }""")
     import base64
+    # A false row at 671px dragged both guides down in the reported scan.
+    # Add strong decoy rims and a white damage banner below dark tiles.
+    banner=Image.new('RGB',(591,1280),'#352440')
+    ink=ImageDraw.Draw(banner)
+    for i in range(7):
+        x=round(295.5+(i-3)*81.2)
+        ink.ellipse((x-34,584,x+34,652),fill='#463d58',outline='#624873')
+        ink.ellipse((x-31,640,x+31,702),outline='white',width=3)
+    ink.rectangle((32,655,580,684),fill='white')
+    for w,h in [(591,1280),(1179,2556)]:
+        buf=BytesIO()
+        banner.resize((w,h)).save(buf,format='PNG')
+        a.set_input_files('#scanner input[type=file]',{'name':'banner.png','mimeType':'image/png','buffer':buf.getvalue()})
+        a.wait_for_function("w=>document.querySelector('#scanner canvas').width===w",arg=min(900,w))
+        pitch=591*float(a.input_value('#crop-width'))/700
+        centre=(1280-pitch)*float(a.input_value('#crop-y'))/100+pitch/2
+        hand=1280*float(a.input_value('#handY'))/100
+        assert abs(centre-618)<1 and abs(hand-1014)<1 and abs(pitch-81.2)<.2,(centre,hand,pitch)
     a.set_input_files('#scanner input[type=file]',{'name':'hand.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(photo)})
+    a.wait_for_function("document.querySelector('#scanner canvas').width===591")
     a.click('#recognize')
     a.wait_for_selector('#applyBoth')
     def values(selector):return a.eval_on_selector_all(selector,'els=>els.map(el=>el.value)')

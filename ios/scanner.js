@@ -93,8 +93,9 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 status.textContent=(i+1)+' / 7';
                 crop.drawImage(image,left+i*size,top,size,size,0,0,cell.width,cell.height);
                 const element=HandVision.element(crop,true);
-                elements.push(element);
-                const result=await TileReader.read(TileReader.extract(crop,!!element),true);
+                const glyph=TileReader.extract(crop,!!element,true);
+                const result=await TileReader.read(glyph,true);
+                elements.push(result?element:'');
                 if(current!==run||!box.isConnected)return;
                 values.push(result);
             }

@@ -93,7 +93,24 @@ const TileReader=(()=>{
         }
         return best;
     }
-    function extract(ctx,hand=false){
+    // Blue haze and purple grids can match the navy mask. Actual board
+    // kana have a pale outline next to dark strokes well inside the rim.
+    function hasOutlinedStroke(rgba,mask){
+        let hits=0;
+        for(let y=22;y<74;y++)for(let x=22;x<74;x++){
+            const i=y*side+x;
+            if(!mask[i]||(x-47.5)**2+(y-47.5)**2>26**2)continue;
+            for(const delta of [-3,3,-3*side,3*side]){
+                const p=4*(i+delta);
+                if(Math.min(rgba[p],rgba[p+1],rgba[p+2])>=180){
+                    if(++hits>=30)return true;
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+    function extract(ctx,hand=false,board=false){
         const rgba=ctx.getImageData(0,0,side,side).data;
         const navy=new Uint8Array(side*side),black=new Uint8Array(side*side);
         let pale=0;
@@ -105,7 +122,9 @@ const TileReader=(()=>{
             if(r<86&&g<100&&b>r+20&&b>g+9&&(!hand||g+4>=r&&b<160))navy[i]=1;
             if((r+g+b)/3<92)black[i]=1;
         }
-        return shape(navy)||(pale>800?shape(black):null);
+        const glyph=shape(navy)||(pale>800?shape(black):null);
+        if(board&&glyph&&!hasOutlinedStroke(rgba,glyph.mask))return null;
+        return glyph;
     }
     async function read(s,board=false){
         if(!s)return '';

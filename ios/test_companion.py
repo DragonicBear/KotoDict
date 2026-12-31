@@ -141,6 +141,43 @@ with sync_playwright() as p:
         observed=a.locator('#review .seven input').evaluate_all('els=>els.map(el=>el.value)')
         assert observed[3]=='ょ' and observed[6]=='よ',observed
     a.evaluate("window.webkit.messageHandlers.readCell.postMessage=async()=>''")
+    # A grid and blue haze can look like navy ink and a water unit.
+    # Reject the empty tiles even if Vision would confidently guess kana.
+    sample=Image.new('RGB',(591,1280),'#472d42')
+    ink=ImageDraw.Draw(sample)
+    for i,c in enumerate(' んけ   ち'):
+        x=round(295.5+(i-3)*81.2)
+        if c!=' ':
+            ink.ellipse((x-34,584,x+34,652),fill='#aaaab2',outline='white',width=3)
+            ink.text((x,614),c,anchor='mm',font=font,fill='#0a1946',stroke_width=2,stroke_fill='white')
+        elif i in (0,4):
+            ink.ellipse((x-34,584,x+34,652),fill='#302858',outline='#af86ee',width=3)
+            for d in range(-20,21,10):
+                ink.line((x+d,596,x+d,640),fill='#9078d4',width=2)
+                ink.line((x-22,618+d,x+22,618+d),fill='#9078d4',width=2)
+        else:
+            ink.ellipse((x-34,584,x+34,652),fill='#5865a2',outline='#cbb5fd',width=3)
+            ink.ellipse((x-20,596,x+18,635),fill='#384779')
+            ink.line((x+18,593,x+26,601,x+36,588),fill='white',width=3)
+    buf=BytesIO()
+    sample.save(buf,format='JPEG',quality=88)
+    a.evaluate("""()=>{
+        window.scannedSlots=[];
+        window.webkit.messageHandlers.readCell.postMessage=async()=>{
+            const slot=document.querySelector('#scanner [role=status]').textContent.split(' ')[0];
+            scannedSlots.push(slot);
+            return ({4:'ききき',6:'めめめ'})[slot]||'';
+        };
+    }""")
+    a.set_input_files('#scanner input[type=file]',{'name':'effects.jpg','mimeType':'image/jpeg','buffer':buf.getvalue()})
+    a.wait_for_selector('#applyScan',state='detached')
+    a.click('#recognize')
+    a.wait_for_selector('#applyScan')
+    observed=a.locator('#review .seven input').evaluate_all('els=>els.map(el=>el.value)')
+    assert observed==['','ん','け','','','','ち'],observed
+    assert a.evaluate('scannedSlots')==['2','3','7']
+    assert not a.locator('#placedList button, #review [data-element]').count()
+    a.evaluate("window.webkit.messageHandlers.readCell.postMessage=async()=>''")
     for i,c in enumerate('しん    し'):
         x=52+81*i
         draw.ellipse((x-34,584,x+34,652),fill='#aaaab2' if c!=' ' else '#242426',outline='white',width=3)

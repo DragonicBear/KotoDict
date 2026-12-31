@@ -1,5 +1,5 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-**Battle → Scan screenshot** now starts the board and hand guides at fixed positions for full-screen 19.5 × 9 iPhone screenshots. Damage banners and HP bars can no longer pull the guides below the tiles on these screens.
+**Battle → Scan screenshot** now checks for outlined letter strokes inside each board tile. This helps keep empty slots with blue haze or purple grids blank. The scanner also skips element badges and unit suggestions on tiles with no recognized letter.
 
-Other aspect ratios still use automatic rim detection. The sliders remain available for fine adjustments.
+You can still edit any letter and select its unit before applying the scan.

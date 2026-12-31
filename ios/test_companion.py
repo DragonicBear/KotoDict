@@ -158,7 +158,12 @@ with sync_playwright() as p:
         else:
             ink.ellipse((x-34,584,x+34,652),fill='#5865a2',outline='#cbb5fd',width=3)
             ink.ellipse((x-20,596,x+18,635),fill='#384779')
-            ink.line((x+18,593,x+26,601,x+36,588),fill='white',width=3)
+            for tip in (598,610):
+                points=(x+20,tip-6,x+27,tip,x+34,tip-6)
+                ink.line(points,fill='white',width=6)
+                ink.line(points,fill='#1dbbff',width=3)
+    ink.ellipse((225,561,259,595),fill='#ae34cc',outline='white',width=2)
+    ink.polygon([(241,566),(246,566),(243,576),(248,576),(240,590),(241,580),(237,580)],fill='white')
     buf=BytesIO()
     sample.save(buf,format='JPEG',quality=88)
     a.evaluate("""()=>{
@@ -177,6 +182,35 @@ with sync_playwright() as p:
     assert observed==['','ん','け','','','','ち'],observed
     assert a.evaluate('scannedSlots')==['2','3','7']
     assert not a.locator('#placedList button, #review [data-element]').count()
+    def effects():
+        return a.locator('[data-effect][aria-pressed=true]').all_text_contents()
+    assert effects()==['Copy','Shoc','Weak','Copy','Weak'],a.inner_text('#effectSummary')
+    assert not a.locator('#applyBoth,#applyHand').count()
+    for scale in (2,3):
+        import base64
+        scaled=BytesIO()
+        sample.resize((591*scale,1280*scale)).save(scaled,format='JPEG',quality=82)
+        detected=a.evaluate("""async data=>{
+            const image=new Image();image.src='data:image/jpeg;base64,'+data;await image.decode();
+            const width=image.width*.962;
+            return scanGimmicks(image,(image.width-width)/2,image.height*618/1280-width/14,width/7);
+        }""",base64.b64encode(scaled.getvalue()).decode())
+        assert detected==['copy','','shock','weakening','copy','weakening',''],detected
+    a.fill('[aria-label="OCR 1"]','し')
+    assert a.get_attribute('[data-effect="0"]','aria-pressed')=='false'
+    a.fill('[aria-label="OCR 1"]','')
+    assert a.get_attribute('[data-effect="0"]','aria-pressed')=='true'
+    a.click('[data-effect="3"]')
+    assert not a.locator('[data-choice="shield"]').count()
+    a.click('[data-choice="change"]')
+    a.click('[data-effect="5"]')
+    a.click('[data-choice=""]')
+    a.click('[data-effect="1"]')
+    assert not a.locator('[data-choice="copy"]').count()
+    a.click('[data-choice="shield"]')
+    a.click('#applyScan')
+    assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).tiles")==['copy','shield','shock','change','copy','','']
+    a.click('#scan')
     a.evaluate("window.webkit.messageHandlers.readCell.postMessage=async()=>''")
     for i,c in enumerate('しん    し'):
         x=52+81*i
@@ -189,6 +223,7 @@ with sync_playwright() as p:
     expect=['し','ん','','','','','し']
     observed=a.locator('#review input').evaluate_all('els=>els.map(el=>el.value)')
     assert observed==expect,observed
+    assert not effects()
     a.click('#applyScan')
     assert a.locator('#quickBoard input').evaluate_all('els=>els.map(el=>el.value)')==expect
     a.click('#resetBoard')
@@ -761,6 +796,7 @@ with sync_playwright() as p:
     a.wait_for_function("document.querySelector('#scanner canvas').width===591")
     a.click('#recognize')
     a.wait_for_selector('#applyBoth')
+    assert not a.locator('#applyScan,#applyHand').count()
     def values(selector):return a.eval_on_selector_all(selector,'els=>els.map(el=>el.value)')
     assert values('#review .seven input')==['','','こ','う','','','う']
     assert a.locator('.scan-clues b').all_text_contents()==list('天虹闇冥')
@@ -774,6 +810,11 @@ with sync_playwright() as p:
     assert values('.scan-unit')[0]=='4159'
     a.fill('[aria-label="Kana A"]','さ')
     assert values('.scan-unit')[0]=='3751'
+    for slot in a.locator('.scan-unit').all():
+        slot.select_option('')
+    assert a.is_enabled('#applyBoth')
+    a.click('#applyBoth')
+    assert a.evaluate("JSON.parse(localStorage.getItem('kd-battle-1')).board")==['','','こ','う','','','う']
     assert not errors,errors
     # Two played units, two empty slots, three fixed letters and a replacement hand.
     a.evaluate("""localStorage.setItem('kd-battle-1',JSON.stringify({

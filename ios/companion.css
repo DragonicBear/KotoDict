@@ -313,3 +313,6 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion .moveScore small { font-size:12px }
 #companion .moveScore b { font-size:11px; border:1px solid; border-radius:6px; padding:0 4px }
 #companion .moveCard details[open] summary { margin-bottom:10px; border-bottom:1px solid var(--line) }
+#companion .scan-effects button { font-size:clamp(10px,2.8vw,13px); min-height:36px; padding:0; letter-spacing:-.3px }
+#companion .scan-effects button[aria-expanded=true] { outline:2px solid var(--blue); outline-offset:1px }
+#companion #effectSummary { color:var(--blue); font-weight:650 }

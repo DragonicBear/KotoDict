@@ -1,9 +1,7 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-**Battle results** now show the entire seven-tile board first, so you can compare moves even when they share the same longest word.
+**Battle → Scan screenshot** now suggests Copy, Weakening and Shock from visual cues on the board. Detection runs offline. Other gimmicks still need manual selection.
 
-- Neutral tiles show fixed letters.
-- Blue tiles show unit letters. The label underneath identifies the hand slot (A–D), deck slot (#), or a scanned unit outside the hand (◆).
-- A star marks the tile using EX. Combo and Sugowaza counts appear below the board.
+Check the row below the letters. Tap a suggestion to change or remove it, or tap + to add a missing gimmick. Applying the scan replaces all seven current gimmick settings.
 
-Tap a result for placement controls, words and themes. Move scoring and ranking are unchanged.
+One **Apply scan** button confirms the board, gimmicks and any matched hand units together. Unmatched hand slots keep their current units. Turn off Match A–D before scanning to keep the entire hand.

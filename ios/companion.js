@@ -528,7 +528,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             };
         });
         go('resetBoard',()=>{mustInclude.clear();state.tiles.fill('');state.board.fill('');state.weakness='';change();battle()});
-        go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,ids,required=[])=>{
+        go('scan',()=>openScanner($('#scanner'),t,roster(),state.hand.slice(),visibleUnits(),kana,(row,placed,tiles,ids,required=[])=>{
             resetTrial();
             if(ids){
                 state.hand=ids;
@@ -539,13 +539,14 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             editing=-1;$('#tilePicker').replaceChildren();
             if(row){
                 row.forEach((c,i)=>update(i,placed[i]?'':c));
+                state.tiles=tiles.slice();
                 // A screenshot can include a replacement hand drawn after these plays.
                 pins=placed.map((id,i)=>id?{id,c:row[i],source:state.hand.includes(id)?state.hand.indexOf(id):SCANNED,observed:true}:null);
             }
             boardMode=canPlay()?2:0;
             change();
             requestAnimationFrame(()=>$('#quickBoard')?.scrollIntoView({block:'center'}));
-        },esc));
+        },esc,tileNames));
         for(const k of ['rank','weakness']) $('#'+k).onchange=e=>{state[k]=e.target.value;change()};
         function quests(){
             const q=state.presets[state.quest];

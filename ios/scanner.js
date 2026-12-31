@@ -1,5 +1,5 @@
 // Restrict recognition to board and hand crops. Images never leave WebKit/Vision.
-function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
+function openScanner(box,t,deck,oldHand,units,kana,apply,esc,tileNames) {
     box.innerHTML=`<p class="hint">${t('Choose a screenshot or paste an image. Align the seven boxes with the board. Check the suggested tiles before applying.','スクリーンショットを選択、または貼り付け、7マスを合わせます。認識後に文字を確認してください。')}</p>
     <input type="file" accept="image/*" aria-label="Screenshot">
     <button id="pasteImage">${t('Paste copied photo','コピーした画像を貼り付け')}</button>
@@ -89,6 +89,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
         read.disabled=true;$('#review').replaceChildren();
         const values=[],elements=[];
         try{
+            const detected=scanGimmicks(image,left,top,size);
             for(let i=0;i<7;i++){
                 status.textContent=(i+1)+' / 7';
                 crop.drawImage(image,left+i*size,top,size,size,0,0,cell.width,cell.height);
@@ -101,10 +102,13 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             }
             status.textContent=values.some(Boolean)?t('Check every tile before applying.','認識結果を確認してください。'):t('No letters detected. Adjust the row or enter the letters below.','文字なし。位置を調整するか下に入力してください。');
             $('#review').innerHTML='<div class="seven">'+values.map((c,i)=>`<input aria-label="OCR ${i+1}" value="${esc(c)}" placeholder="·">`).join('')+'</div>'+
+                `<div class="seven scan-effects">${values.map((_,i)=>`<button data-effect="${i}"></button>`).join('')}</div>
+                <div id="effectPicker" class="row" hidden></div>
+                <small id="effectSummary"></small>`+
                 '<div class="seven mark-row">'+values.map((_,i)=>`<button data-mark="${i}" aria-label="${t('Choose unit for tile','配置キャラを選択')} ${i+1}"></button>`).join('')+'</div>'+
                 `<small>${t('Check coloured tiles. Tap a tile’s button to choose or change its unit.','色付きのマスを確認。文字の下のボタンでキャラを選択・変更できます。')}</small>
                 <div id="placedList"></div><div id="placedPicker"></div><small id="boardStatus" role="status"></small>
-                <button id="applyScan">${t('Use these tiles','反映')}</button>`;
+                ${scan?'':`<button class="cta" id="applyScan">${t('Apply scan','読み取り結果を反映')}</button>`}`;
             const boardFields=[...box.querySelectorAll('#review .seven input')];
             const marks=[...box.querySelectorAll('[data-mark]')];
             const pool=[...deck,...units.filter(u=>oldHand.includes(u.id)&&!deck.some(v=>v.id===u.id))];
@@ -121,14 +125,47 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             const badge=i=>elements[i]?`<b data-element="${elements[i]}">${elements[i]}</b>`:'';
             const chars=()=>boardFields.map(el=>kana(el.value.trim()));
             const byId=new Map(units.map(u=>[u.id,u])),deckIds=new Set(deck.map(u=>u.id));
-            let editing=-1,refreshHand=()=>{};
+            let editing=-1,refreshHand=()=>{},invalidBoard=true;
+            const effects=[...box.querySelectorAll('[data-effect]')];
+            const choices=new Map(),tiles=Array(7).fill('');
+            const picker=$('#effectPicker');
+            let active=-1;
+            function reviewEffects(){
+                const row=chars(),label=g=>g?tileNames[g]:t('None','なし');
+                const valid=i=>BattleEngine.options(placed[i]?'':row[i]);
+                const summary=[];
+                effects.forEach((button,i)=>{
+                    if(choices.has(i)&&choices.get(i)&&!valid(i).includes(choices.get(i)))choices.delete(i);
+                    const g=choices.get(i)??(valid(i).includes(detected[i])?detected[i]:'');
+                    tiles[i]=g;
+                    button.textContent=g?(g.startsWith('laser')?label(g).slice(-1):label(g).slice(0,4)):'＋';
+                    button.setAttribute('aria-label',t('Gimmick','ギミック')+' '+(i+1)+' · '+label(g));
+                    button.setAttribute('aria-pressed',!!g);
+                    button.setAttribute('aria-expanded',active===i);
+                    if(g)summary.push((i+1)+' '+label(g));
+                });
+                $('#effectSummary').textContent=t('Gimmicks','ギミック')+' · '+(summary.join(' / ')||t('Tap + to add','＋で追加'));
+                picker.hidden=active<0;
+                if(active<0)return;
+                picker.innerHTML=`<b>${t('Tile','マス')} ${active+1}</b>`+['',...valid(active)].map(g=>
+                    `<button data-choice="${g}" aria-pressed="${tiles[active]===g}">${esc(label(g))}</button>`).join('');
+            }
+            effects.forEach((button,i)=>button.onclick=()=>{active=active===i?-1:i;reviewEffects()});
+            picker.onclick=e=>{
+                const option=e.target.closest('[data-choice]');
+                if(!option)return;
+                choices.set(active,option.dataset.choice);
+                active=-1;reviewEffects();
+            };
             function check(){
                 const row=chars();
                 const invalid=row.some(c=>c&&!/^[ぁ-ゖー]$/.test(c));
                 const tooMany=placed.some(Boolean)&&row.filter((c,i)=>!c||placed[i]).length>4;
                 $('#boardStatus').textContent=invalid?t('Enter one kana per tile.','1マスに1文字を入力してください。'):
                     tooMany?t('Empty tiles and played units together cannot exceed four.','空きマスと配置済みキャラは合計4つまでです。'):'';
-                $('#applyScan').disabled=invalid||tooMany||!row.some(Boolean);
+                invalidBoard=invalid||tooMany||!row.some(Boolean);
+                if(!scan)$('#applyScan').disabled=invalidBoard;
+                reviewEffects();
                 marks.forEach((btn,i)=>{
                     btn.disabled=!/^[ぁ-ゖー]$/.test(row[i]);
                     btn.innerHTML=badge(i)||(placed[i]?'✓':t('Unit','キャラ'));
@@ -191,8 +228,10 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             });
             check();
             const close=()=>{run++;box.replaceChildren();box.onpaste=null};
-            $('#applyScan').onclick=()=>{apply(chars(),placed);close()};
-            if(!scan)return;
+            if(!scan){
+                $('#applyScan').onclick=()=>{apply(chars(),placed,tiles);close()};
+                return;
+            }
             const letters=[],hints=[];
             for(let i=0;i<4;i++){
                 status.textContent=t('Reading hand','手札を認識中')+' · '+'ABCD'[i];
@@ -214,7 +253,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                     <label class="scanRequired"><input type="checkbox" data-scan-required="${i}">${t('Must Include','必須キャラ')} ${'ABCD'[i]}</label>
                     <label class="scan-clues">${hints[i].element?`<b data-element="${hints[i].element}">${hints[i].element}</b>`:''}
                         ${t('Mini letters','サブ文字')}<input class="scan-mini" aria-label="${t('Mini letters','サブ文字')} ${'ABCD'[i]}" value="${esc(hints[i].line)}" placeholder="—" autocomplete="off"></label>`).join('')}
-                <small id="handStatus"></small><div class="row"><button class="cta" id="applyBoth">${t('Use board & hand','盤面と手札を反映')}</button><button id="applyHand">${t('Hand only','手札のみ')}</button></div>`);
+                <small id="handStatus"></small><div class="row"><button class="cta" id="applyBoth">${t('Apply scan','読み取り結果を反映')}</button></div>`);
             const fields=[...box.querySelectorAll('.scan-letter')],selects=[...box.querySelectorAll('.scan-unit')];
             const minis=[...box.querySelectorAll('.scan-mini')];
             const selected=()=>selects.map((el,i)=>el.value||oldHand[i]);
@@ -231,8 +270,7 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
                 const n=selects.filter(el=>el.value).length;
                 $('#handStatus').textContent=duplicate?t('Choose distinct units for A–D.','同じキャラが重複しています。'):
                     n+'/4 · '+t('Unselected slots keep their current units.','未選択の枠は変更しません。');
-                $('#applyHand').disabled=duplicate||!n;
-                $('#applyBoth').disabled=duplicate||!n||$('#applyScan').disabled;
+                $('#applyBoth').disabled=duplicate||invalidBoard;
             }
             const overrides=new Map();
             function suggest(){
@@ -256,8 +294,10 @@ function openScanner(box,t,deck,oldHand,units,kana,apply,esc) {
             fields.forEach((el,i)=>el.oninput=minis[i].oninput=()=>{overrides.delete(i);suggest()});
             refreshHand=suggest;
             suggest();
-            $('#applyHand').onclick=()=>{apply(null,null,selected(),required());close()};
-            $('#applyBoth').onclick=()=>{apply(chars(),placed,selected(),required());close()};
+            $('#applyBoth').onclick=()=>{
+                const matched=selects.some(el=>el.value);
+                apply(chars(),placed,tiles,matched?selected():null,required());close();
+            };
         }catch{status.textContent=t('Could not read this image. Enter the tiles manually.','認識できません。手入力してください。')}
         finally{read.disabled=false}
     };

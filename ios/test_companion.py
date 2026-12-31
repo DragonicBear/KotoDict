@@ -212,10 +212,22 @@ with sync_playwright() as p:
     assert 'すごわざ × 1' in a.locator('#moves article').first.inner_text()
     assert not a.locator('#moves details[open]').count()
     summary=a.locator('#moves article summary').first
-    assert summary.locator('strong').inner_text()
+    preview=summary.locator('.resultBoard')
+    cells=preview.locator('span')
+    assert cells.count()==7
+    assert cells.evaluate_all("els=>els.slice(1).map(e=>e.firstChild.data).join('')")=='いしようかい'
+    assert preview.locator('.unitTile small').all_text_contents()==['A']
+    assert cells.first.evaluate("e=>getComputedStyle(e).color!==getComputedStyle(e.nextElementSibling).color")
+    for width in [320,390]:
+        a.set_viewport_size({'width':width,'height':844})
+        assert cells.evaluate_all("els=>els.every(e=>e.scrollWidth<=e.clientWidth)")
+        no_overflow()
     summary.click()
+    assert preview.is_hidden()
     assert a.locator('.played').first.is_visible()
+    assert cells.all_text_contents()==a.locator('#moves article').first.locator('.seven > *').all_text_contents()
     summary.click()
+    assert preview.is_visible()
     assert not a.locator('.played').first.is_visible()
     summary.click()
     a.locator('[data-range]').first.click()
@@ -459,7 +471,9 @@ with sync_playwright() as p:
     a.click('#solve')
     a.wait_for_selector('#moves article')
     a.locator('#moves article summary').first.click()
-    assert a.locator('#moves article .mine small').first.inner_text().startswith('#')
+    reserve=a.locator('#moves article .mine small').first.inner_text()
+    assert reserve.startswith('#')
+    assert a.locator('#moves article .resultBoard .unitTile small').first.text_content()==reserve
     assert a.locator('.source').first.inner_text().startswith('Deck #')
     assert a.locator('.requiredMark').count()==a.locator('#moves article').count()
     a.click('#handOnly')

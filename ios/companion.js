@@ -734,19 +734,23 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             return `<p class="ex-note"><b>EX · ${esc(DeckTools.exName(provider.skill.kind,jp))}</b> · ${esc(provider.unit.name)}
                 <br>${action}${tag(id)} ${esc(hand[id].name)} → ${esc(text[use.pos])}</p>`;
         }
-        const leadWord=words=>words.reduce((best,w)=>w.length>best.length?w:best).word;
+        function resultBoard(text,holes,slots,use,n){
+            const preview=n===undefined;
+            return [...text].map((c,i)=>{
+                const j=holes.indexOf(i),letter=esc(c);
+                if(j<0)return `<span>${letter}<small>·</small></span>`;
+                const label=tag(slots[j])+(use?.pos===i?'★':'');
+                if(preview)return `<span class="unitTile">${letter}<small>${label}</small></span>`;
+                return `<button class="mine" data-pin="${n},${j}" aria-label="${t('Place','配置')} ${label} ${letter}" ${pins[i]?'disabled':''}>${letter}<small>${label}</small></button>`;
+            }).join('');
+        }
         out.innerHTML=`<div class="cards">${moves.map(({text,holes,slots,score,words,hits,ex:use,skills:triggers},n)=>`<article class="panel moveCard">
-        <details><summary><span class="grow"><strong>${esc(leadWord(words))}</strong>
-        <small>${esc(text)} · ${slots.map(tag).join(' ')}${use?' · EX':''}</small></span>
-        <span class="moveScore">${score.combo} ${t('combo','コンボ')}<small>すごわざ × ${score.sugo}</small></span></summary>
+        <details><summary>
+        <strong class="resultBoard">${resultBoard(text,holes,slots,use)}</strong>
+        <span class="moveScore">${score.combo} ${t('combo','コンボ')}<small>すごわざ × ${score.sugo}</small>${use?'<b>EX</b>':''}</span></summary>
         <small class="origin">${score.fromHand}/${holes.length} ${t('from hand','手札')} · ${words.length} ${t('words','語')} + ${score.combo-words.length} ${t('bonus','追加')}</small>
         ${exNote(use,slots,holes,text)}
-        <div class="seven">${[...text].map((c,i)=>{
-            const j=holes.indexOf(i);
-            if(j<0)return `<span>${esc(c)}<small>·</small></span>`;
-            const label=tag(slots[j])+(use?.pos===i?'★':'');
-            return `<button class="mine" data-pin="${n},${j}" aria-label="${t('Place','配置')} ${label} ${esc(c)}" ${pins[i]?'disabled':''}>${esc(c)}<small>${label}</small></button>`;
-        }).join('')}</div>
+        <div class="seven">${resultBoard(text,holes,slots,use,n)}</div>
         ${holes.map((p,j)=>{
             const id=slots[j],unit=hand[id],held=unit.handSlot>=0;
             const themes=BattleEngine.themesAt(words,p,map);

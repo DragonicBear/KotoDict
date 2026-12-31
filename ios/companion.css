@@ -303,8 +303,13 @@ body #app { padding-bottom:calc(95px + env(safe-area-inset-bottom)) }
 #companion .handCard label { width:38px; display:grid; place-items:center; cursor:pointer }
 #companion .scanRequired { display:flex; align-items:center; gap:8px; min-height:40px; color:var(--blue) }
 #companion .moveCard { margin:0 0 8px; padding:6px 13px }
-#companion .moveCard summary { display:flex; align-items:center; gap:10px; min-height:52px; overflow-wrap:anywhere }
-#companion .moveCard summary strong { font-size:19px }
-#companion .moveCard summary small { font-weight:500; font-size:12px; margin-top:2px }
-#companion .moveScore { text-align:right; color:var(--blue); font-size:14px }
+#companion .moveCard summary { display:grid; grid-template-columns:1fr auto; align-items:center; gap:7px; min-height:44px }
+#companion .resultBoard { grid-column:1/-1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; font-size:clamp(17px,5.6vw,23px); line-height:1.25 }
+#companion .resultBoard span { text-align:center; padding:4px 0; border-radius:10px; color:var(--ink); background:var(--field) }
+#companion .resultBoard .unitTile { color:white; background:linear-gradient(145deg,#146acf,#1648b7) }
+#companion .resultBoard small { color:inherit; font-weight:700; font-size:clamp(10px,2.8vw,12px); white-space:nowrap }
+#companion details[open] .resultBoard { display:none }
+#companion .moveScore { display:flex; flex-wrap:wrap; gap:0 12px; align-items:center; color:var(--blue); font-size:14px }
+#companion .moveScore small { font-size:12px }
+#companion .moveScore b { font-size:11px; border:1px solid; border-radius:6px; padding:0 4px }
 #companion .moveCard details[open] summary { margin-bottom:10px; border-bottom:1px solid var(--line) }

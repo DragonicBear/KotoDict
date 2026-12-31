@@ -1,5 +1,9 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-**Battle → Scan screenshot** now checks for outlined letter strokes inside each board tile. This helps keep empty slots with blue haze or purple grids blank. The scanner also skips element badges and unit suggestions on tiles with no recognized letter.
+**Battle results** now show the entire seven-tile board first, so you can compare moves even when they share the same longest word.
 
-You can still edit any letter and select its unit before applying the scan.
+- Neutral tiles show fixed letters.
+- Blue tiles show unit letters. The label underneath identifies the hand slot (A–D), deck slot (#), or a scanned unit outside the hand (◆).
+- A star marks the tile using EX. Combo and Sugowaza counts appear below the board.
+
+Tap a result for placement controls, words and themes. Move scoring and ranking are unchanged.

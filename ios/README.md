@@ -54,7 +54,8 @@ The solver enumerates placements without reusing a hand slot, counts contiguous 
 Based on [GameWith’s Kotodaman gimmick guide](https://gamewith.jp/kotodaman/article/show/100531) and the requested guard-first strategy, the planner searches for protected moves. Some valid in-game moves that accept damage or use transformations are intentionally excluded.
 
 - Copy, Change, Landmine, Weakening and Balloon require a matching guard on the placement. Super traits satisfy regular requirements. Special kana remain restricted to matching tiles.
-- Shield, Heal, Freeze, Smash and Wall require at least one adjacent matching breaker sharing a word with the fixed tile. The hit count reports matching words rather than durability loss. A Wall allows words starting or ending there but blocks crossing words even with a breaker. Clear its marking once it falls. Freeze can prevent adjacent units acting until the block breaks.
+- Shield, Heal, Freeze and Smash require at least one adjacent matching breaker sharing a word with the fixed tile. The hit count reports matching words rather than durability loss. Freeze can prevent adjacent units acting until the block breaks.
+- A Wall allows words on either side and words starting or ending on its tile. Words crossing an intact Wall are excluded even with a breaker. Each word that includes the Wall and an adjacent Wall Breaker counts as a hit. A move can leave any number of Walls untouched. The result card totals Wall hits and the expanded view shows each tile. Clear the marking once a Wall falls.
 - When a word touches Needle, adjacent units need guards. Shock checks everyone participating in each touching word. Laser assumes the indicated direction extends to the board edge and requires the closest guard first. Stage-specific ranges, block durability, damage, and within-turn transitions are not inferred.
 
 ## Data and builds

@@ -735,6 +735,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
             return `<p class="ex-note"><b>EX · ${esc(DeckTools.exName(provider.skill.kind,jp))}</b> · ${esc(provider.unit.name)}
                 <br>${action}${tag(id)} ${esc(hand[id].name)} → ${esc(text[use.pos])}</p>`;
         }
+        const walls=state.tiles.flatMap((kind,i)=>kind==='wall'?[i]:[]);
         function resultBoard(text,holes,slots,use,n){
             const preview=n===undefined;
             return [...text].map((c,i)=>{
@@ -748,7 +749,9 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
         out.innerHTML=`<div class="cards">${moves.map(({text,holes,slots,score,words,hits,ex:use,skills:triggers},n)=>`<article class="panel moveCard">
         <details><summary>
         <strong class="resultBoard">${resultBoard(text,holes,slots,use)}</strong>
-        <span class="moveScore">${score.combo} ${t('combo','コンボ')}<small>すごわざ × ${score.sugo}</small>${use?'<b>EX</b>':''}</span></summary>
+        <span class="moveScore">${score.combo} ${t('combo','コンボ')}<small>すごわざ × ${score.sugo}</small>
+        ${walls.length?`<small>${esc(tileNames.wall)} × ${hits.reduce((n,h)=>n+(h.kind==='wall'?h.count:0),0)}</small>`:''}
+        ${use?'<b>EX</b>':''}</span></summary>
         <small class="origin">${score.fromHand}/${holes.length} ${t('from hand','手札')} · ${words.length} ${t('words','語')} + ${score.combo-words.length} ${t('bonus','追加')}</small>
         ${exNote(use,slots,holes,text)}
         <div class="seven">${resultBoard(text,holes,slots,use,n)}</div>
@@ -762,6 +765,7 @@ function startCompanion({updateWordDeck,characters,words,find,map,kana,themes}) 
                 <small class="unit-themes">${t('Themes','テーマ')} · ${esc(themes.join(' · ')||'—')}</small></p>`;
         }).join('')}
         ${hits.map(h=>`<small>${h.pos+1} · ${esc(tileNames[h.kind])} × ${h.count} ${h.via?'← '+h.via.map(i=>tag(slots[holes.indexOf(i)])).join(' / '):''}</small>`).join('')}
+        ${walls.filter(pos=>!hits.some(h=>h.pos===pos)).map(pos=>`<small>${pos+1} · ${t('Wall · No breaker hit','ウォール・ブレイカーのヒットなし')}</small>`).join('')}
         <small>${t('Longest','最長')} ${score.longest}　${t('Weakness','弱点')} ${score.weak}　${t('Gimmick hits','対応数')} ${score.hit}</small>
         <div class="row">${words.map(w=>`<button data-range="${w.start},${w.end}" aria-pressed="false">${state.weakness&&map.get(w.word)?.includes(state.weakness)?'★ ':''}${esc(w.word)}</button>`).join('')}</div>
         <small class="word-info"></small></details></article>`).join('')}</div>

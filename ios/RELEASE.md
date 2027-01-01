@@ -1,7 +1,5 @@
 Download **KotoDict.ipa** for LiveContainer on iOS 15 or later. The IPA is unsigned.
 
-**Battle → Scan screenshot** now suggests Copy, Weakening and Shock from visual cues on the board. Detection runs offline. Other gimmicks still need manual selection.
+**Battle** now keeps legal moves even when they leave one or more Walls untouched. Words can start or end on a Wall, or form entirely on either side. Words crossing an intact Wall remain excluded.
 
-Check the row below the letters. Tap a suggestion to change or remove it, or tap + to add a missing gimmick. Applying the scan replaces all seven current gimmick settings.
-
-One **Apply scan** button confirms the board, gimmicks and any matched hand units together. Unmatched hand slots keep their current units. Turn off Match A–D before scanning to keep the entire hand.
+The result card shows the number of Wall Breaker hits. **Wall × 0** means the move forms words without a breaker hit. Expand the move to check individual Walls. Remove a Wall from the board once it falls in the game.

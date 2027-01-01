@@ -70,7 +70,12 @@ const BattleEngine = (() => {
                 // A legal breaker hit touches the block and the adjacent unit.
                 const near=holes.map((p,i)=>({p,i,n:touching.filter(w=>covers(w,p)).length}))
                     .filter(x=>Math.abs(pos-x.p)===1&&x.n);
-                if(!near.length)return null;
+                // crosses() already excludes illegal spans. Hitting a wall
+                // is optional, even when no playable tile borders it.
+                if(!near.length){
+                    if(kind==='wall')continue;
+                    return null;
+                }
                 breakers.push({pos,kind,near,touching});
             }else if(kind.startsWith('laser')){
                 // Put the nearest guard down first in each firing direction.
@@ -277,7 +282,10 @@ const BattleEngine = (() => {
                 const hits=plan.hits.slice();
                 for(const {kind,pos,near,touching} of plan.breakers){
                     const via=near.filter(x=>(use?.kind==='guard'&&use.pos===x.p)||guards(hand[assigned[x.i]],kind)).map(x=>x.p);
-                    if(!via.length)return;
+                    if(!via.length){
+                        if(kind==='wall')continue;
+                        return;
+                    }
                     hits.push({pos,kind,via,count:touching.filter(w=>via.some(p=>covers(w,p))).length});
                 }
                 const hit=hits.reduce((n,h)=>n+h.count,0);

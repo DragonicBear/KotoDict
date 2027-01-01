@@ -74,8 +74,32 @@ test('wall permits endpoint hits and blocks crossing even with a breaker',async(
     const [move]=await solve({...opts,hand,tiles});
     assert.deepEqual(move.words.map(w=>w.word),['あい']);
     assert.deepEqual(move.hits[0].via,[0]);
-    assert.deepEqual(await solve({...opts,tiles}),[]);
+    const [plain]=await solve({...opts,tiles,hand:[{hiragana:'あ'}]});
+    assert.deepEqual(plain.words.map(w=>w.word),['あい']);
+    assert.equal(plain.score.hit,0);
+    assert.equal(plain.score.combo,1);
     assert.equal(missing(opts.board,['あ'],find,tiles)[0].words.length,1);
+});
+test('unreachable walls allow independent words in hand and indexed deck searches',async()=>{
+    const hand=[{id:'a',hiragana:'あ'},{id:'b',hiragana:'か',gimmick_en:['wall']}];
+    const board=['','い','み','み','み','','い'];
+    const tiles=['','','','wall','','','wall'];
+    for(const extra of [[],[null,null,null]]){
+        const [move]=await solve({...opts,board,tiles,hand:[...hand,...extra],pins:[{id:'a',c:'あ'}]});
+        assert.deepEqual(move.words.map(w=>w.word).sort(),['あい','かい']);
+        assert.deepEqual(move.hits,[{pos:6,kind:'wall',via:[5],count:1}]);
+        assert.equal(move.score.combo,2);
+        assert.equal(move.score.hit,1);
+    }
+});
+test('a crossing-only word is still illegal and a wall cannot bypass a required shield',async()=>{
+    const map=new Map([['あいかい',[]]]);
+    const hand=[{hiragana:'あ',gimmick_en:['wall']}];
+    for(const extra of [[],[null,null,null,null]]){
+        assert.deepEqual(await solve({...opts,map,find:s=>find(s).filter(w=>map.has(w.word)),
+            hand:[...hand,...extra],tiles:['','wall']}),[]);
+    }
+    assert.deepEqual(await solve({...opts,hand,tiles:['','shield','','','wall']}),[]);
 });
 test('fixed blocks require an adjacent breaker in a shared word',async()=>{
     for(const g of ['shield','healing','freezing','smash']){
